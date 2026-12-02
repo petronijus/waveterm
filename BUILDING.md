@@ -67,14 +67,12 @@ task package     # builds an installer for the CURRENT platform → ./make
   `A timestamp was expected but was not found` (electron-builder exits 201). Run the package
   step with normal network access and it timestamps fine. (Signing every Electron component
   with a per-file timestamp request is slow — a signed package takes noticeably longer.)
-- **`rm -rf make` before a rebuild.** `task package` runs `clean` (`rm -rf make`) _in parallel_
-  with `build:backend`, so `go mod tidy` can race it and scan a **leftover** `make/.../Wave.app/
-.../Electron Framework.framework/Resources/*.lproj` from the previous build — paths with spaces
-  → `malformed import path ... invalid char ' '`, and the package aborts at `go:mod:tidy`
-  (exit 201). It only bites when `make/` is non-empty at start, so wipe it first:
-  ```sh
-  rm -rf make && task package
-  ```
+- **`task package` used to fail at `go:mod:tidy` on a rebuild** (`malformed import path ...
+invalid char ' '`, or `no matching versions` for `waveterm/dist/...`, exit 201): `clean` ran
+  in parallel with the builds while `go mod tidy` walked the previous build's `make/` and the
+  half-rewritten `dist/`. Fixed in the fork: `go.mod` `ignore`s `dist`, `make` and
+  `node_modules`, and `package` runs `clean` before anything else. `rm -rf make` beforehand is
+  no longer needed.
 - **Gatekeeper & launch.** An `Apple Development`-signed (non-notarized) app is `spctl`-rejected
   but still runs locally because a locally-built app carries no `com.apple.quarantine`. Launch
   via Finder/`open`. If a launch flakes (app exits immediately), it's a stale process/lock —
@@ -99,51 +97,20 @@ SDKs/MacOSX.sdk`, and if that SDK's `.tbd` stubs declare an architecture the ins
   `UNUserNotificationCenter`, which reports the refusal only via the notification's `failed`
   event — both main-process call sites log it to `waveapp.log` (`[notification] failed to show`).
 
-## Two channels side by side — "Wave" and "Wave (Dev)"
-
-The fork ships as two coexisting installs (see [CLAUDE.md](./CLAUDE.md) for the branch model):
-
-- **"Wave"** — your stable/work install, built from `release`.
-- **"Wave (Dev)"** — your testing install, built from `feat/dev-channel` (= `release` + a
-  rebrand: `productName "Wave (Dev)"`, appId `dev.commandline.waveterm-dev`, own data dir
-  `waveterm-dev`, own single-instance lock, apps launcher on by default). Distinct identity +
-  data dir → it runs next to a stock Wave and won't touch its settings.
-
-Keep the dev channel current and build it:
-
-```sh
-git checkout feat/dev-channel && git rebase release   # carry the rebrand on top of latest release
-git push --force-with-lease origin feat/dev-channel   # rebase rewrites history → force-with-lease
-CSC_IDENTITY_AUTO_DISCOVERY=false task package         # → "Wave (Dev)-darwin-…" artifacts
-```
-
-> ⚠️ **`task package` runs `clean` first (`rm -rf make`).** Building the second channel wipes
-> the first channel's artifacts from `./make`. Copy them aside before the second build:
->
-> ```sh
-> mkdir -p artifacts/release && cp -p "make/Wave-darwin-"*.{dmg,zip} artifacts/release/
-> ```
->
-> The two channels' artifacts are named differently (`Wave-darwin-…` vs `Wave (Dev)-darwin-…`),
-> so once both are in `./make` together they don't collide — only the `clean` step is the hazard.
+## Windows build
 
 ### Windows notes (hard-won)
 
 Symptom of most of these: the installer builds fine, but the **packaged app launches
-with no window**. Check `%LOCALAPPDATA%\waveterm-dev\Data\waveapp.log` (or
-`waveterm\Data` for a prod build) — `error running wavesrv ... ENOENT` means the
+with no window**. Check `%LOCALAPPDATA%\waveterm\Data\waveapp.log` — `error running wavesrv ... ENOENT` means the
 backend binary didn't make it into the package.
 
-- **`wavesrv` silently dropped from the package.** `task package` runs `clean` and
-  `build:backend` in parallel; once Task has cached `build:server`/`build:wsh` as
-  up-to-date it _skips_ them, while `clean` wipes `dist/bin` — so the installer ships
-  without `wavesrv.x64.exe`. Build in two explicit steps instead of a bare `task package`:
-  ```sh
-  CC="zig cc" task --force build:backend                 # force-rebuild wavesrv + wsh
-  ls dist/bin/wavesrv.x64.exe                             # verify before packaging
-  CSC_IDENTITY_AUTO_DISCOVERY=false \
-    npx electron-builder -c electron-builder.config.cjs --win nsis zip -p never
-  ```
+- **`wavesrv` silently dropped from the package** (fixed in the fork). `task package` used to
+  run `clean` in parallel with `build:backend`: once Task had cached `build:server` as up to
+  date it skipped it, then `clean` wiped `dist/bin`, so the installer shipped without
+  `wavesrv.x64.exe`. `package` now runs `clean` first, and a cleaned `dist/bin` makes the
+  fingerprinted builds stale, so they rebuild. Still check `dist\bin\wavesrv.x64.exe` exists
+  before uploading an installer.
 - **Count the `wsh` binaries before packaging.** `build:wsh` cross-compiles eight targets in
   parallel and the Go build cache can hit an internal compiler error on one of them
   (`internal compiler error: panic: unexpected decoding error: EOF` in

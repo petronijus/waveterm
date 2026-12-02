@@ -27,10 +27,6 @@ git config user.name petronijus
   each focused on a single task so it stays a clean, rebaseable series.
 - **`release`** — integration branch (`main` + merged task branches). **Builds & releases come
   from `release`**, and new task branches are cut from `release`.
-- **`feat/dev-channel`** — build-only variant that rebrands the app as a side-by-side
-  **"Wave (Dev)"** install (own identity + data dir + single-instance lock; apps launcher / dev
-  widgets on by default). **Never merge into `release`** — it would rebrand the prod build. Keep
-  it rebased on `release`; build from it for a dev install that runs next to a stock Wave.
 
 ## Workflow — one task = one branch = one merge
 
@@ -57,14 +53,13 @@ the index, working tree, and `./make`, give each session its own **git worktree*
 separate directories, separate branches, shared history:
 
 ```sh
-git worktree add ../waveterm-dev   feat/dev-channel   # build/test "Wave (Dev)" here
 git worktree add ../waveterm-<task> feat/<task>        # one per in-flight feature
 git worktree list                                      # see who's where
 git worktree remove ../waveterm-<task>                 # when the task is merged
 ```
 
-Convention: the main checkout (`~/Documents/Dev/waveterm`) stays on **`release`**; each feature /
-the dev-channel lives in its own worktree. A fresh worktree has no deps — run `task init` in it
+Convention: the main checkout (`~/Documents/Dev/waveterm`) stays on **`release`**; each feature
+lives in its own worktree. A fresh worktree has no deps — run `task init` in it
 once before the first build. npm 11 skips dependency install scripts it has not been told to
 allow (`npm warn install-scripts …`), so the Electron binary is not downloaded: follow with
 `node node_modules/electron/install.js`, and `npm install` in `.kilocode/skills/run-desktop` for
@@ -91,7 +86,7 @@ Rules that hold **with or without** worktrees:
 
 Sixel + iTerm2 IIP render in terminal blocks (`@xterm/addon-image`, loaded in
 `frontend/app/view/term/termwrap.ts`) — the addon also advertises sixel in its DA1 reply, so
-tools auto-detect it. Nothing renders unless something *emits* an image, so a producer has to
+tools auto-detect it. Nothing renders unless something _emits_ an image, so a producer has to
 be installed: `brew install chafa libsixel timg`. Use `chafa -f sixel` — `chafa -f iterm2`
 emits TIFF inside the IIP envelope, which the browser cannot decode (the original fork's
 hand-rolled TIFF decoder was deliberately not carried over).

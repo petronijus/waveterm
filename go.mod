@@ -2,6 +2,15 @@ module github.com/wavetermdev/waveterm
 
 go 1.26.8
 
+// Build output and npm trees are not part of the module. Without this, `go mod tidy` walks
+// dist/ and make/ while `task package` rewrites them (a vanished or half-copied directory
+// then fails tidy), and treats node_modules/flatted/golang as one of our packages.
+ignore (
+	./dist
+	./make
+	node_modules
+)
+
 require (
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/alexflint/go-filemutex v1.3.0

@@ -137,9 +137,17 @@ tasks:
     package:
         desc: Package the application for the current platform.
         cmds:
+            # clean must finish before anything writes to dist/: as a parallel dep it raced the
+            # builds, deleting freshly built files (a fingerprinted build:server that had already
+            # been skipped as up to date never came back, so installers shipped without wavesrv).
+            - task: clean
+            - task: package:prepare
             - npm run build:prod && npm exec electron-builder -- -c electron-builder.config.cjs -p never {{.CLI_ARGS}}
+
+    package:prepare:
+        desc: Build everything `package` bundles, after `clean` has run.
+        internal: true
         deps:
-            - clean
             - npm:install
             - build:backend
             - build:tsunamiscaffold
