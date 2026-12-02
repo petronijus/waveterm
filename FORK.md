@@ -46,6 +46,30 @@ git checkout main && git merge --ff-only upstream/main && git push origin main
 git checkout feat/<task> && git rebase main
 ```
 
+## Dependency security maintenance
+
+When upstream stalls, the fork clears advisories itself (`npm audit`, and `govulncheck ./...`
+from `golang.org/x/vuln/cmd/govulncheck`). Since pj.31 `npm audit --omit=dev` and govulncheck
+are clean. Things that are not obvious from `package.json`:
+
+- **`overrides`** exist only because the newest release of the parent still pins a vulnerable
+  version. Drop an entry once its parent ships the fix (an upstream merge that bumps the parent
+  is the usual moment):
+  - `@excalidraw/excalidraw` / `@excalidraw/mermaid-to-excalidraw` → `nanoid` (exact pins)
+  - `katex`, `lodash-es` (via mermaid, chevrotain, `@streamdown/math`)
+  - `glob`, `minimatch` (electron-builder, remark/eslint-mdx tooling)
+  - `monaco-editor` → `dompurify`
+  - docs only: `serialize-javascript`, `tinypool`, `websocket-driver`, `sockjs` → `uuid`,
+    `@waveterm/docusaurus-og` → `satori`, `sharp`
+- **`ai` and `@ai-sdk/react` are pinned exactly** (5.0.222 / 2.0.224): later 5.x / 2.x pull in
+  `undici` 5.x through `@ai-sdk/provider-utils`, and undici 5 has high advisories with no fix.
+- **`monaco-editor` stays on 0.55**: 0.58 changed its `exports` map and `monaco-yaml` (through
+  `monaco-worker-manager`) can no longer resolve its worker import.
+- **Do not override `tar` to 8**: tar 8 dropped `tar.extract()` as an input-less stream, which
+  node-gyp uses for the Electron headers, so `electron-builder install-app-deps` fails (macOS
+  shows it; Linux had nothing to rebuild). The one remaining `npm audit` finding is that tar,
+  build tooling only.
+
 ## Done
 
 - **Terminal aliases (text expansion)** — `term:aliases` maps a trigger word to the text it
