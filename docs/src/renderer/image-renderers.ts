@@ -59,6 +59,7 @@ const rootDivStyle: React.CSSProperties = {
     flexDirection: "column",
     height: "100%",
     width: "100%",
+    boxSizing: "border-box",
     padding: "50px 50px",
     justifyContent: "center",
     fontFamily: "Roboto",
@@ -67,7 +68,7 @@ const rootDivStyle: React.CSSProperties = {
     backgroundColor: "#1b1b1d",
     color: "#e3e3e3",
     borderBottom: "2rem solid #58c142",
-    zIndex: "2 !important",
+    zIndex: 2,
 };
 
 export const docOgRenderer: ImageRenderer<DocsPageData> = async (data, context) => {

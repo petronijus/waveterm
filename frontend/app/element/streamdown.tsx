@@ -4,13 +4,19 @@
 import { CopyButton } from "@/app/element/copybutton";
 import { IconButton } from "@/app/element/iconbutton";
 import { cn, useAtomValueSafe } from "@/util/util";
+import { math } from "@streamdown/math";
 import type { Atom } from "jotai";
+import "katex/dist/katex.min.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bundledLanguages, codeToHtml } from "shiki/bundle/web";
-import { Streamdown } from "streamdown";
+import { Streamdown, type PluginConfig } from "streamdown";
 import { throttle } from "throttle-debounce";
 
 const ShikiTheme = "github-dark-high-contrast";
+
+// streamdown 2 no longer bundles KaTeX: math rendering ($$…$$) only happens with this plugin,
+// and its stylesheet is imported locally above (streamdown 1 injected it from a CDN).
+const StreamdownPlugins: PluginConfig = { math };
 
 function extractText(node: React.ReactNode): string {
     if (node == null || typeof node === "boolean") return "";
@@ -321,6 +327,7 @@ export const WaveStreamdown = ({
                 },
             }}
             components={components}
+            plugins={StreamdownPlugins}
         >
             {text}
         </Streamdown>
