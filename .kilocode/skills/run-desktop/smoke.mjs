@@ -29,6 +29,8 @@
 //                      at the index it was closed from
 //      tab-menu       — right-clicking a tab opens one menu and its Duplicate Tab works, even
 //                      with a URL in the clipboard
+//      term-output-gap — a terminal shows every line exactly once although its websocket drops
+//                      and its tab reloads in the middle of the output
 //      tab-evict-guard — dropping cached tabs (Clear Tab Cache, the same path idle and
 //                      over-capacity eviction take) frees a clean background tab but keeps one
 //                      holding an unsaved editor buffer, with the edit intact
@@ -1052,6 +1054,61 @@ try {
                 await closeTabById(dupId);
                 await until(async () => !(await tabIds()).includes(dupId));
             }
+        }
+
+        // term-output-gap: output events published while the websocket is down, or while a tab is
+        // loading, never reach the terminal. It has to read them back from the term file, or a
+        // full-screen TUI stays garbled until it repaints everything.
+        {
+            const LineCount = 400;
+            const runNumbered = async (tag) => {
+                await page.evaluate(() => {
+                    const known = (window.__smokeKnownTerms = [...window.__termwraps.keys()]);
+                    return known.length;
+                });
+                await runTerminalCommand(
+                    page,
+                    `for i in $(seq 1 ${LineCount}); do printf '${tag}%04d\\n' $i; sleep 0.01; done`
+                );
+                return page.evaluate(
+                    () => [...window.__termwraps.keys()].find((id) => !window.__smokeKnownTerms.includes(id)) ?? null
+                );
+            };
+            const readNumbered = (blockId, tag) =>
+                page.evaluate(
+                    ({ blockId, tag }) => {
+                        const buf = window.__termwraps?.get(blockId)?.terminal.buffer.active;
+                        const nums = [];
+                        for (let i = 0; buf != null && i < buf.length; i++) {
+                            const m = buf.getLine(i).translateToString(true).match(new RegExp(`^${tag}(\\d{4})$`));
+                            if (m) {
+                                nums.push(Number(m[1]));
+                            }
+                        }
+                        return nums;
+                    },
+                    { blockId, tag }
+                );
+            const verdict = async (blockId, tag) => {
+                await until(async () => (await readNumbered(blockId, tag)).includes(LineCount), 15_000);
+                await sleep(1500);
+                const nums = await readNumbered(blockId, tag);
+                const intact = nums.length === LineCount && nums.every((n, i) => n === i + 1);
+                return { intact, detail: `${new Set(nums).size}/${LineCount} lines, ${nums.length} printed` };
+            };
+
+            const dropBlock = await runNumbered("drop");
+            for (let i = 0; i < 3; i++) {
+                await sleep(700);
+                await page.evaluate(() => window.globalWS.wsConn.close());
+            }
+            const drop = await verdict(dropBlock, "drop");
+
+            const loadBlock = await runNumbered("load");
+            await sleep(500);
+            await page.reload();
+            const load = await verdict(loadBlock, "load");
+            report("term-output-gap", drop.intact && load.intact, `ws drop: ${drop.detail}; reload: ${load.detail}`);
         }
 
         // tab-evict-guard: a dirty tab and a clean tab go to the background, then the cache is

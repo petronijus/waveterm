@@ -1,9 +1,9 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { isPreviewWindow } from "@/app/store/windowtype";
 import type { WshClient } from "@/app/store/wshclient";
 import { RpcApi } from "@/app/store/wshclientapi";
-import { isPreviewWindow } from "@/app/store/windowtype";
 import { isBlank } from "@/util/util";
 import { Subject } from "rxjs";
 
@@ -37,13 +37,24 @@ type WaveEventUnsubscribe = {
 const fileSubjects = new Map<string, SubjectWithRef<WSFileEventData>>();
 const waveEventSubjects = new Map<string, WaveEventSubjectContainer[]>();
 
-function wpsReconnectHandler() {
-    for (const eventType of waveEventSubjects.keys()) {
-        updateWaveEventSub(eventType);
+// Called once event subscriptions are active again after a websocket (re)connect. Events published
+// while the connection was down are gone, so a subscriber that needs every event catches up here.
+const resubscribedHandlers = new Set<() => void>();
+
+function addResubscribedHandler(handler: () => void): () => void {
+    resubscribedHandlers.add(handler);
+    return () => resubscribedHandlers.delete(handler);
+}
+
+async function wpsReconnectHandler() {
+    const eventTypes = [...waveEventSubjects.keys()];
+    await Promise.allSettled(eventTypes.map((eventType) => updateWaveEventSub(eventType, true)));
+    for (const handler of resubscribedHandlers) {
+        handler();
     }
 }
 
-function updateWaveEventSub(eventType: string) {
+async function updateWaveEventSub(eventType: string, waitForResponse: boolean = false) {
     if (isPreviewWindow()) {
         return;
     }
@@ -61,7 +72,7 @@ function updateWaveEventSub(eventType: string) {
         }
         subreq.scopes.push(scont.scope);
     }
-    RpcApi.EventSubCommand(WpsRpcClient, subreq, { noresponse: true });
+    await RpcApi.EventSubCommand(WpsRpcClient, subreq, { noresponse: !waitForResponse });
 }
 
 function waveEventSubscribeSingle<T extends WaveEventName>(subscription: WaveEventSubscription<T>): () => void {
@@ -148,6 +159,7 @@ function handleWaveEvent(event: WaveEvent) {
 }
 
 export {
+    addResubscribedHandler,
     getFileSubject,
     handleWaveEvent,
     setWpsRpcClient,

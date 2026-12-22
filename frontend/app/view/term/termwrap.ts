@@ -3,7 +3,7 @@
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { setBadge } from "@/app/store/badge";
-import { getFileSubject } from "@/app/store/wps";
+import { addResubscribedHandler, getFileSubject } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
@@ -43,6 +43,7 @@ import {
     isClaudeCodeCommand,
     type ShellIntegrationStatus,
 } from "./osc-handlers";
+import { PtySequencer, type PtyFetchResult } from "./ptysequencer";
 import {
     AliasChunkDelayMs,
     BracketedPasteMode,
@@ -127,9 +128,10 @@ export class TermWrap {
     imageAddon: ImageAddon | null = null;
     mainFileSubject: SubjectWithRef<WSFileEventData>;
     loaded: boolean;
-    heldData: Uint8Array[];
+    ptySequencer: PtySequencer;
     pendingWriteChunks: Uint8Array[] = [];
     pendingWriteBytes: number = 0;
+    pendingWriteEndOffset: number = 0;
     pendingWriteFlushTimer: NodeJS.Timeout = null;
     lastWriteFlushTs: number = 0;
     handleResize_debounced: () => void;
@@ -389,7 +391,11 @@ export class TermWrap {
         });
         this.connectElem = connectElem;
         this.mainFileSubject = null;
-        this.heldData = [];
+        this.ptySequencer = new PtySequencer({
+            fetchFrom: this.fetchPtyData.bind(this),
+            write: this.queueTerminalWrite.bind(this),
+            onTruncate: this.handlePtyTruncate.bind(this),
+        });
         this.handleResize_debounced = debounce(50, this.handleResize.bind(this));
         this.terminal.open(this.connectElem);
 
@@ -569,6 +575,7 @@ export class TermWrap {
 
         this.mainFileSubject = getFileSubject(this.getZoneId(), TermFileName);
         this.mainFileSubject.subscribe(this.handleNewFileSubjectData.bind(this));
+        this.toDispose.push({ dispose: addResubscribedHandler(() => this.ptySequencer.requestResync()) });
 
         try {
             const rtInfo = await RpcApi.GetRTInfoCommand(TabRpcClient, {
@@ -595,9 +602,12 @@ export class TermWrap {
 
         try {
             await this.loadInitialTerminalData();
-        } finally {
-            this.loaded = true;
+        } catch (e) {
+            console.log("error loading terminal data, retrying", this.blockId, e);
+            this.ptySequencer.requestResync();
         }
+        this.loaded = true;
+        this.ptySequencer.start(this.ptyOffset);
         this._visibilityChangeHandler = () => {
             if (document.visibilityState === "visible") {
                 this.refreshAfterVisibilityChange();
@@ -681,6 +691,7 @@ export class TermWrap {
             this.webglHiddenReleaseTimer = null;
         }
         this.pendingInput = [];
+        this.ptySequencer.dispose();
         this.pendingWriteChunks = [];
         this.pendingWriteBytes = 0;
         if (this._visibilityChangeHandler) {
@@ -794,24 +805,31 @@ export class TermWrap {
 
     handleNewFileSubjectData(msg: WSFileEventData) {
         if (msg.fileop == "truncate") {
-            // flush (not drop) so ptyOffset still accounts for the pre-truncate bytes
-            this.flushPendingWrites();
-            this.terminal.clear();
-            this.heldData = [];
+            this.ptySequencer.handleTruncate();
         } else if (msg.fileop == "append") {
-            const decodedData = base64ToArray(msg.data64);
-            if (this.loaded) {
-                this.queueTerminalWrite(decodedData);
-            } else {
-                this.heldData.push(decodedData);
-            }
+            this.ptySequencer.handleAppend(msg.offset, base64ToArray(msg.data64));
         } else {
             console.log("bad fileop for terminal", msg);
             return;
         }
     }
 
-    queueTerminalWrite(data: Uint8Array) {
+    async fetchPtyData(offset: number): Promise<PtyFetchResult> {
+        const { data, fileInfo } = await fetchWaveFile(this.getZoneId(), TermFileName, offset);
+        return { data, size: fileInfo?.size ?? 0 };
+    }
+
+    handlePtyTruncate() {
+        this.flushPendingWrites();
+        this.terminal.clear();
+        // queued behind the writes xterm has not parsed yet, whose callbacks still report old offsets
+        this.terminal.write("", () => {
+            this.ptyOffset = 0;
+        });
+    }
+
+    queueTerminalWrite(data: Uint8Array, endOffset: number) {
+        this.pendingWriteEndOffset = endOffset;
         this.pendingWriteChunks.push(data);
         this.pendingWriteBytes += data.length;
         if (this.pendingWriteBytes >= TermWriteFlushMaxBytes) {
@@ -854,10 +872,11 @@ export class TermWrap {
         this.pendingWriteChunks = [];
         this.pendingWriteBytes = 0;
         this.lastWriteFlushTs = Date.now();
-        this.doTerminalWrite(data, null);
+        this.doTerminalWrite(data, this.pendingWriteEndOffset);
     }
 
-    doTerminalWrite(data: string | Uint8Array, setPtyOffset?: number): Promise<void> {
+    // endOffset is where `data` ends in the term file (for a cached snapshot, the offset it was taken at)
+    doTerminalWrite(data: string | Uint8Array, endOffset: number, isSnapshot: boolean = false): Promise<void> {
         if (isDev() && this.loaded) {
             const dataStr = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
             this.recentWrites.push({ idx: this.recentWritesCounter++, ts: Date.now(), data: dataStr });
@@ -870,10 +889,8 @@ export class TermWrap {
             resolve = presolve;
         });
         this.terminal.write(data, () => {
-            if (setPtyOffset != null) {
-                this.ptyOffset = setPtyOffset;
-            } else {
-                this.ptyOffset += data.length;
+            this.ptyOffset = endOffset;
+            if (!isSnapshot) {
                 this.dataBytesProcessed += data.length;
             }
             this.lastUpdated = Date.now();
@@ -887,6 +904,7 @@ export class TermWrap {
         const zoneId = this.getZoneId();
         const { data: cacheData, fileInfo: cacheFile } = await fetchWaveFile(zoneId, TermCacheFileName);
         let ptyOffset = 0;
+        let snapshotWritten: Promise<void> = null;
         if (cacheFile != null) {
             ptyOffset = cacheFile.meta["ptyoffset"] ?? 0;
             if (cacheData.byteLength > 0) {
@@ -901,7 +919,7 @@ export class TermWrap {
                     this.terminal.resize(fileTermSize.cols, fileTermSize.rows);
                     didResize = true;
                 }
-                this.doTerminalWrite(cacheData, ptyOffset);
+                snapshotWritten = this.doTerminalWrite(cacheData, ptyOffset, true);
                 if (didResize) {
                     this.terminal.resize(curTermSize.cols, curTermSize.rows);
                 }
@@ -912,13 +930,12 @@ export class TermWrap {
                 this.replayDecModes(decModes);
             }
         }
-        const { data: mainData, fileInfo: mainFile } = await fetchWaveFile(zoneId, TermFileName, ptyOffset);
+        await snapshotWritten;
+        const { data: mainData, size: mainSize } = await this.fetchPtyData(ptyOffset);
         console.log(
             `terminal loaded cachefile:${cacheData?.byteLength ?? 0} main:${mainData?.byteLength ?? 0} bytes, ${Date.now() - startTs}ms`
         );
-        if (mainFile != null) {
-            await this.doTerminalWrite(mainData, null);
-        }
+        await this.doTerminalWrite(mainData ?? "", mainSize);
     }
 
     async resyncController(reason: string) {

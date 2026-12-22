@@ -414,6 +414,14 @@ govulncheck are clean. Things that are not obvious from `package.json`:
   before stopping propagation, so the tab bar opened a second menu, and `ContextMenuModel` keeps one
   handler map: the second request cleared the first menu's handlers. Propagation now stops before
   the await; the `tab-menu` smoke check guards it.
+- **No more lost terminal output** — a full-screen TUI such as Claude Code only repaints the cells
+  that changed, so one lost chunk leaves pieces of old text on screen until something forces a full
+  repaint. Chunks got lost in three places: when a tab's websocket dropped (background tabs under
+  load), while a tab was loading (output was held back and then never written, also upstream), and
+  when `/wave/file` was read while the file was still growing (the response was cut short). The cached
+  snapshot then recorded a wrong offset, so every later reload replayed old output over a newer
+  screen. Append events now carry their file offset, and `PtySequencer` reads a gap back from the
+  term file and trims overlaps. Guarded by unit tests and the `term-output-gap` smoke check.
 - **Windows pj.33 shipped a stale interface** — the frontend build ran out of memory on the build VM,
   the script carried on and packaged an older `dist/frontend`. pj.34 replaces it. A package's version,
   size and exit code do not reveal this, so compare the packed frontend with a known good build

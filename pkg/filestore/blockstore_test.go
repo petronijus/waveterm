@@ -774,3 +774,34 @@ func TestIJson(t *testing.T) {
 		t.Errorf("data mismatch: expected %v, got %v", rootSet["data"], outData)
 	}
 }
+
+func TestAppendDataWithOffset(t *testing.T) {
+	initDb(t)
+	defer cleanupDb(t)
+
+	ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelFn()
+	zoneId := uuid.NewString()
+	fileName := "ring"
+	err := WFS.MakeFile(ctx, zoneId, fileName, nil, wshrpc.FileOpts{Circular: true, MaxSize: partDataSize})
+	if err != nil {
+		t.Fatalf("error creating file: %v", err)
+	}
+	var expected int64
+	// goes several times around the ring: offsets are logical and never wrap
+	for i := 0; i < 20; i++ {
+		data := bytes.Repeat([]byte{'x'}, 17)
+		offset, err := WFS.AppendDataWithOffset(ctx, zoneId, fileName, data)
+		if err != nil {
+			t.Fatalf("error appending data: %v", err)
+		}
+		if offset != expected {
+			t.Fatalf("append %d: got offset %d, expected %d", i, offset, expected)
+		}
+		expected += int64(len(data))
+	}
+	_, err = WFS.AppendDataWithOffset(ctx, zoneId, "missing", []byte("x"))
+	if err == nil {
+		t.Fatalf("expected an error appending to a missing file")
+	}
+}

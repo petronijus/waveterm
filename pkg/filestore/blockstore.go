@@ -262,7 +262,14 @@ func (s *FileStore) WriteAt(ctx context.Context, zoneId string, name string, off
 }
 
 func (s *FileStore) AppendData(ctx context.Context, zoneId string, name string, data []byte) error {
-	return withLock(s, zoneId, name, func(entry *CacheEntry) error {
+	_, err := s.AppendDataWithOffset(ctx, zoneId, name, data)
+	return err
+}
+
+// returns the file offset the data was written at
+func (s *FileStore) AppendDataWithOffset(ctx context.Context, zoneId string, name string, data []byte) (int64, error) {
+	var offset int64
+	err := withLock(s, zoneId, name, func(entry *CacheEntry) error {
 		err := entry.loadFileIntoCache(ctx)
 		if err != nil {
 			return err
@@ -275,9 +282,11 @@ func (s *FileStore) AppendData(ctx context.Context, zoneId string, name string, 
 				return err
 			}
 		}
-		entry.writeAt(entry.File.Size, data, false)
+		offset = entry.File.Size
+		entry.writeAt(offset, data, false)
 		return nil
 	})
+	return offset, err
 }
 
 func metaIncrement(file *WaveFile, key string, amount int) int {

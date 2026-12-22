@@ -180,16 +180,24 @@ func handleWaveFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("error getting file info: %v", err), http.StatusInternalServerError)
 		return
 	}
+	dataStartIdx := min(max(offset, file.DataStartIdx()), file.Size)
+	var circularData []byte
+	if file.Opts.Circular {
+		// The file can grow (and drop its oldest data) while we read it. A single read keeps the
+		// data contiguous, and it always ends at file.Size.
+		_, circularData, err = filestore.WFS.ReadAt(r.Context(), zoneId, name, dataStartIdx, file.Size-dataStartIdx)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("error reading file: %v", err), http.StatusInternalServerError)
+			return
+		}
+		dataStartIdx = file.Size - int64(len(circularData))
+	}
 	jsonFileBArr, err := json.Marshal(file)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("error serializing file info: %v", err), http.StatusInternalServerError)
 		return
 	}
 	// can make more efficient by checking modtime + If-Modified-Since headers to allow caching
-	dataStartIdx := file.DataStartIdx()
-	if offset >= dataStartIdx {
-		dataStartIdx = offset
-	}
 	w.Header().Set(ContentTypeHeaderKey, ContentTypeBinary)
 	w.Header().Set(ContentLengthHeaderKey, fmt.Sprintf("%d", file.Size-dataStartIdx))
 	w.Header().Set(WaveZoneFileInfoHeaderKey, base64.StdEncoding.EncodeToString(jsonFileBArr))
@@ -198,8 +206,14 @@ func handleWaveFile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	if file.Opts.Circular {
+		w.Write(circularData)
+		return
+	}
 	for offset := dataStartIdx; offset < file.Size; offset += filestore.DefaultPartDataSize {
-		_, data, err := filestore.WFS.ReadAt(r.Context(), zoneId, name, offset, filestore.DefaultPartDataSize)
+		// never read past file.Size: a write beyond the declared Content-Length is dropped whole
+		readSize := min(filestore.DefaultPartDataSize, file.Size-offset)
+		_, data, err := filestore.WFS.ReadAt(r.Context(), zoneId, name, offset, readSize)
 		if err != nil {
 			if offset == 0 {
 				http.Error(w, fmt.Sprintf("error reading file: %v", err), http.StatusInternalServerError)
