@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/user"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,10 +26,11 @@ import (
 )
 
 const (
-	ProcCacheIdleTimeout  = 60 * time.Second
-	ProcCachePollInterval = 1 * time.Second
-	ProcCacheMinSleep     = 500 * time.Millisecond
-	ProcViewerMaxLimit    = 500
+	ProcCacheIdleTimeout = 60 * time.Second
+	// Slightly under the shortest client refresh interval (1s), so timer jitter never makes
+	// such a client get the same snapshot twice.
+	ProcCacheFreshness = 900 * time.Millisecond
+	ProcViewerMaxLimit = 500
 )
 
 // cpuSample records a single CPU time measurement for a process.
@@ -45,76 +47,149 @@ type widgetPidOrder struct {
 	lastRequest time.Time
 }
 
-// procCacheState is the singleton background cache for process list data.
-// lastCPUSamples, lastCPUEpoch, and uidCache are only accessed by the single runLoop goroutine.
+// procCacheState is the singleton cache for process list data. Walking every process on the
+// machine is expensive, so there is no polling loop: a snapshot is taken only when a client
+// asks and the cached one is no longer fresh, which makes the sampling rate follow the
+// client's own refresh interval.
+// lastCPUSamples, lastCPUEpoch, and uidCache are owned by the in-flight refresh while
+// refreshCh is set, and guarded by lock otherwise.
 type procCacheState struct {
 	lock        sync.Mutex
 	cached      *wshrpc.ProcessListResponse
+	cachedAt    time.Time
 	lastRequest time.Time
-	running     bool
-	// ready is closed when the first result is placed in cache; set to nil after close.
-	ready chan struct{}
+	// refreshCh is non-nil while a refresh is in flight; it is closed when the refresh ends.
+	refreshCh chan struct{}
+	idleTimer *time.Timer
 
 	lastCPUSamples map[int32]cpuSample
 	lastCPUEpoch   int
 	uidCache       map[uint32]string // uid -> username, populated lazily
 
 	widgetPidOrders map[string]*widgetPidOrder // keyed by widgetId
+
+	collectFn func() *wshrpc.ProcessListResponse // overridden in tests
 }
 
-// procCache is the singleton background cache for process list data.
+// procCache is the singleton cache for process list data.
 var procCache = &procCacheState{}
 
-// requestAndWait marks the cache as recently requested and returns the current cached
-// result. If the background goroutine is not running it starts it and waits for the
-// first populate before returning.
-func (s *procCacheState) requestAndWait(ctx context.Context) (*wshrpc.ProcessListResponse, error) {
-	s.lock.Lock()
-	s.lastRequest = time.Now()
-	if !s.running {
-		s.running = true
-		readyCh := make(chan struct{})
-		s.ready = readyCh
-		go s.runLoop(readyCh)
+// getSnapshot returns the cached snapshot if it is fresh, otherwise it waits for a new one.
+// Concurrent callers share a single refresh.
+func (s *procCacheState) getSnapshot(ctx context.Context) (*wshrpc.ProcessListResponse, error) {
+	cached, refreshCh := s.freshOrRefresh()
+	if refreshCh == nil {
+		return cached, nil
 	}
-	readyCh := s.ready
-	s.lock.Unlock()
-
-	if readyCh != nil {
-		select {
-		case <-readyCh:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	select {
+	case <-refreshCh:
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-
-	s.lock.Lock()
-	result := s.cached
-	s.lock.Unlock()
-
+	result := s.getCached()
 	if result == nil {
 		return nil, fmt.Errorf("process list unavailable")
 	}
 	return result, nil
 }
 
-func (s *procCacheState) touchLastRequest() {
+func (s *procCacheState) getCached() *wshrpc.ProcessListResponse {
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	s.lastRequest = time.Now()
+	return s.cached
 }
 
-func (s *procCacheState) touchWidgetPidOrder(widgetId string) {
-	if widgetId == "" {
-		return
-	}
+// freshOrRefresh returns either a fresh snapshot or the channel of the refresh to wait for.
+func (s *procCacheState) freshOrRefresh() (*wshrpc.ProcessListResponse, chan struct{}) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	s.lastRequest = time.Now()
-	if s.widgetPidOrders != nil {
-		if entry, ok := s.widgetPidOrders[widgetId]; ok {
-			entry.lastRequest = time.Now()
+	s.touch_nolock()
+	if s.cached != nil && time.Since(s.cachedAt) < ProcCacheFreshness {
+		return s.cached, nil
+	}
+	s.startRefresh_nolock()
+	return nil, s.refreshCh
+}
+
+func (s *procCacheState) startRefresh_nolock() {
+	if s.refreshCh != nil {
+		return
+	}
+	s.refreshCh = make(chan struct{})
+	go s.refresh()
+}
+
+func (s *procCacheState) refresh() {
+	var result *wshrpc.ProcessListResponse
+	defer func() {
+		panichandler.PanicHandler("procCache.refresh", recover())
+		s.finishRefresh(result)
+	}()
+	s.lastCPUEpoch++
+	if s.collectFn != nil {
+		result = s.collectFn()
+	} else {
+		result = s.collectSnapshot(max(runtime.NumCPU(), 1))
+	}
+	// Remove stale entries (pids that weren't seen this epoch).
+	for pid, sample := range s.lastCPUSamples {
+		if sample.Epoch < s.lastCPUEpoch {
+			delete(s.lastCPUSamples, pid)
 		}
+	}
+}
+
+func (s *procCacheState) finishRefresh(result *wshrpc.ProcessListResponse) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if result != nil {
+		s.cached = result
+		s.cachedAt = time.Now()
+	}
+	close(s.refreshCh)
+	s.refreshCh = nil
+}
+
+// touch_nolock records client activity and arms the idle cleanup.
+func (s *procCacheState) touch_nolock() {
+	s.lastRequest = time.Now()
+	if s.idleTimer == nil {
+		s.idleTimer = time.AfterFunc(ProcCacheIdleTimeout, s.releaseIfIdle)
+	}
+}
+
+// releaseIfIdle drops all cached state once no client has asked for ProcCacheIdleTimeout.
+func (s *procCacheState) releaseIfIdle() {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	idle := time.Since(s.lastRequest)
+	if idle < ProcCacheIdleTimeout || s.refreshCh != nil {
+		s.idleTimer = time.AfterFunc(max(ProcCacheIdleTimeout-idle, time.Second), s.releaseIfIdle)
+		return
+	}
+	s.idleTimer = nil
+	s.cached = nil
+	s.lastCPUSamples = nil
+	s.lastCPUEpoch = 0
+	s.uidCache = nil
+	s.widgetPidOrders = nil
+}
+
+// keepAlive holds the cache (and the widget's pid order, if given) for a paused client. It also
+// refreshes a stale snapshot in the background, so CPU% is not averaged over the whole pause
+// when the client asks again.
+func (s *procCacheState) keepAlive(widgetId string) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if s.cached == nil {
+		return
+	}
+	s.touch_nolock()
+	if entry, ok := s.widgetPidOrders[widgetId]; ok {
+		entry.lastRequest = time.Now()
+	}
+	if time.Since(s.cachedAt) >= ProcCacheFreshness {
+		s.startRefresh_nolock()
 	}
 }
 
@@ -154,69 +229,19 @@ func (s *procCacheState) getWidgetPidOrder(widgetId string) ([]int32, int) {
 	return entry.pids, entry.totalCount
 }
 
-// updateCacheAndCheckIdle stores the latest snapshot, signals the first-ready channel if needed,
-// and checks whether the loop has been idle long enough to shut down.
-// Returns true if the loop should exit (idle timeout reached), false to continue.
-func (s *procCacheState) updateCacheAndCheckIdle(result *wshrpc.ProcessListResponse, firstDone *bool, firstReadyCh chan struct{}) bool {
-	s.lock.Lock()
-	defer s.lock.Unlock()
-	if result != nil {
-		s.cached = result
+// listPids returns the pids to show. It deliberately avoids goproc.Processes(), which signals
+// and stats every pid (and on Windows re-lists all pids for each one) only to build objects
+// whose pid is all we need.
+func listPids(ctx context.Context) ([]int32, error) {
+	pids, err := goproc.PidsWithContext(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if !*firstDone {
-		*firstDone = true
-		close(firstReadyCh)
-		s.ready = nil
+	if runtime.GOOS == "windows" {
+		return pids, nil
 	}
-	if time.Since(s.lastRequest) < ProcCacheIdleTimeout {
-		return false
-	}
-	s.cached = nil
-	s.running = false
-	s.lastCPUSamples = nil
-	s.lastCPUEpoch = 0
-	s.uidCache = nil
-	s.widgetPidOrders = nil
-	return true
-}
-
-func (s *procCacheState) runLoop(firstReadyCh chan struct{}) {
-	firstDone := false
-	defer func() {
-		if panichandler.PanicHandler("procCache.runLoop", recover()) == nil {
-			return
-		}
-		s.lock.Lock()
-		defer s.lock.Unlock()
-		s.running = false
-		if !firstDone {
-			close(firstReadyCh)
-			s.ready = nil
-		}
-	}()
-
-	numCPU := max(runtime.NumCPU(), 1)
-
-	for {
-		iterStart := time.Now()
-
-		s.lastCPUEpoch++
-		result := s.collectSnapshot(numCPU)
-
-		// Remove stale entries (pids that weren't seen this epoch).
-		for pid, sample := range s.lastCPUSamples {
-			if sample.Epoch < s.lastCPUEpoch {
-				delete(s.lastCPUSamples, pid)
-			}
-		}
-
-		if s.updateCacheAndCheckIdle(result, &firstDone, firstReadyCh) {
-			return
-		}
-
-		elapsed := time.Since(iterStart)
-		time.Sleep(max(ProcCacheMinSleep, ProcCachePollInterval-elapsed))
-	}
+	// pid 0 must never reach the UI on unix: signalling it hits our own process group.
+	return slices.DeleteFunc(pids, func(pid int32) bool { return pid <= 0 }), nil
 }
 
 // lookupUID resolves a uid to a username, using the per-run cache to avoid
@@ -247,13 +272,13 @@ func (s *procCacheState) collectSnapshot(numCPU int) *wshrpc.ProcessListResponse
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	procs, err := goproc.ProcessesWithContext(ctx)
+	pids, err := listPids(ctx)
 	if err != nil {
 		return nil
 	}
 
 	if s.lastCPUSamples == nil {
-		s.lastCPUSamples = make(map[int32]cpuSample, len(procs))
+		s.lastCPUSamples = make(map[int32]cpuSample, len(pids))
 	}
 
 	snap, err := procinfo.MakeGlobalSnapshot()
@@ -267,17 +292,17 @@ func (s *procCacheState) collectSnapshot(numCPU int) *wshrpc.ProcessListResponse
 		pid  int32
 		info *procinfo.ProcInfo
 	}
-	rawInfos := make([]pidInfo, len(procs))
-	for i, p := range procs {
-		pi, err := procinfo.GetProcInfo(ctx, snap, p.Pid)
+	rawInfos := make([]pidInfo, len(pids))
+	for i, pid := range pids {
+		pi, err := procinfo.GetProcInfo(ctx, snap, pid)
 		if err != nil {
 			pi = nil
 		}
-		rawInfos[i] = pidInfo{pid: p.Pid, info: pi}
+		rawInfos[i] = pidInfo{pid: pid, info: pi}
 	}
 
 	// Sample CPU times and compute CPU% sequentially to keep epoch accounting simple.
-	cpuPcts := make(map[int32]float64, len(procs))
+	cpuPcts := make(map[int32]float64, len(pids))
 	sampleTime := time.Now()
 	for _, ri := range rawInfos {
 		if ri.info == nil {
@@ -341,7 +366,7 @@ func (s *procCacheState) collectSnapshot(numCPU int) *wshrpc.ProcessListResponse
 		infos = append(infos, info)
 	}
 
-	summary := buildProcessSummary(ctx, len(procs), numCPU, cpuSum, vmStat)
+	summary := buildProcessSummary(ctx, len(pids), numCPU, cpuSum, vmStat)
 
 	return &wshrpc.ProcessListResponse{
 		Processes: infos,
@@ -492,15 +517,11 @@ func sortProcesses(processes []wshrpc.ProcessInfo, sortBy string, sortDesc bool)
 
 func (impl *ServerImpl) RemoteProcessListCommand(ctx context.Context, data wshrpc.CommandRemoteProcessListData) (*wshrpc.ProcessListResponse, error) {
 	if data.KeepAlive {
-		if data.WidgetId != "" {
-			procCache.touchWidgetPidOrder(data.WidgetId)
-		} else {
-			procCache.touchLastRequest()
-		}
+		procCache.keepAlive(data.WidgetId)
 		return nil, nil
 	}
 
-	raw, err := procCache.requestAndWait(ctx)
+	raw, err := procCache.getSnapshot(ctx)
 	if err != nil {
 		return nil, err
 	}

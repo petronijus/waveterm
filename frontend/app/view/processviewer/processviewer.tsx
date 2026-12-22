@@ -25,6 +25,9 @@ type ProcessViewerEnv = WaveEnvSubset<{
         RemoteProcessListCommand: WaveEnv["rpc"]["RemoteProcessListCommand"];
         RemoteProcessSignalCommand: WaveEnv["rpc"]["RemoteProcessSignalCommand"];
     };
+    atoms: {
+        tabVisibleAtom: WaveEnv["atoms"]["tabVisibleAtom"];
+    };
     getConnStatusAtom: WaveEnv["getConnStatusAtom"];
     getBlockMetaKeyAtom: MetaKeyAtomFnType<"connection">;
 }>;
@@ -33,6 +36,7 @@ type SortCol = "pid" | "command" | "user" | "cpu" | "mem" | "status" | "threads"
 
 const RowHeight = 24;
 const OverscanRows = 100;
+const NoCpuRetryMs = 1000;
 
 // ---- format helpers ----
 
@@ -102,6 +106,8 @@ export class ProcessViewerViewModel implements ViewModel {
     disposed = false;
     cancelPoll: (() => void) | null = null;
     fetchEpoch = 0;
+    visible = true;
+    unsubVisibility: () => void;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
         this.viewType = "processviewer";
@@ -137,15 +143,41 @@ export class ProcessViewerViewModel implements ViewModel {
             return get(connAtom);
         });
 
+        this.visible = this.isVisible();
+        // tabVisibleAtom covers tab switches (document.visibilityState never flips for
+        // those), visibilitychange covers window hide.
+        const onVisibilityChange = () => this.handleVisibilityChange();
+        const unsubTabVisible = globalStore.sub(this.env.atoms.tabVisibleAtom, onVisibilityChange);
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        this.unsubVisibility = () => {
+            unsubTabVisible();
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+        };
+
         this.startPolling();
+    }
+
+    isVisible(): boolean {
+        return globalStore.get(this.env.atoms.tabVisibleAtom) && !document.hidden;
+    }
+
+    handleVisibilityChange() {
+        const visible = this.isVisible();
+        if (visible === this.visible) return;
+        this.visible = visible;
+        // A paused view does not poll, and its keepalive has to go on while hidden: it is what
+        // keeps the frozen process order alive in the backend.
+        if (globalStore.get(this.pausedAtom)) return;
+        this.triggerRefresh();
     }
 
     get viewComponent(): ViewComponent {
         return ProcessViewerView;
     }
 
-    async doOneFetch(lastPidOrder: boolean, cancelledFn?: () => boolean) {
-        if (this.disposed) return;
+    // Resolves to whether the response carried CPU values, or null if there was no response.
+    async doOneFetch(lastPidOrder: boolean, cancelledFn?: () => boolean): Promise<boolean> {
+        if (this.disposed) return null;
         const epoch = ++this.fetchEpoch;
         const sortBy = globalStore.get(this.sortByAtom);
         const sortDesc = globalStore.get(this.sortDescAtom);
@@ -156,7 +188,7 @@ export class ProcessViewerViewModel implements ViewModel {
         const connStatus = globalStore.get(this.connStatus);
 
         if (!connStatus?.connected) {
-            return;
+            return null;
         }
         const start = Math.max(0, Math.floor(scrollTop / RowHeight) - OverscanRows);
         const visibleRows = containerHeight > 0 ? Math.ceil(containerHeight / RowHeight) : 50;
@@ -178,17 +210,22 @@ export class ProcessViewerViewModel implements ViewModel {
                 { route }
             );
             if (!this.disposed && !cancelledFn?.() && this.fetchEpoch === epoch) {
+                // After a long hide the backend starts over and its first snapshot has no CPU
+                // values; keep the previous list for the moment it takes to get a full one.
+                if (!resp.hascpu && globalStore.get(this.dataAtom)?.hascpu) return false;
                 globalStore.set(this.dataAtom, resp);
                 globalStore.set(this.dataStartAtom, start);
                 globalStore.set(this.loadingAtom, false);
                 globalStore.set(this.errorAtom, null);
                 globalStore.set(this.lastSuccessAtom, Date.now());
             }
+            return resp.hascpu ?? false;
         } catch (e) {
             if (!this.disposed && !cancelledFn?.() && this.fetchEpoch === epoch) {
                 globalStore.set(this.loadingAtom, false);
                 globalStore.set(this.errorAtom, String(e));
             }
+            return null;
         }
     }
 
@@ -212,6 +249,7 @@ export class ProcessViewerViewModel implements ViewModel {
     }
 
     startPolling() {
+        if (!this.visible) return;
         let cancelled = false;
         this.cancelPoll = () => {
             cancelled = true;
@@ -219,11 +257,12 @@ export class ProcessViewerViewModel implements ViewModel {
 
         const poll = async () => {
             while (!cancelled && !this.disposed) {
-                await this.doOneFetch(false, () => cancelled);
+                const gotCpu = await this.doOneFetch(false, () => cancelled);
 
                 if (cancelled || this.disposed) break;
 
-                const interval = globalStore.get(this.fetchIntervalAtom);
+                const fetchInterval = globalStore.get(this.fetchIntervalAtom);
+                const interval = gotCpu === false ? Math.min(fetchInterval, NoCpuRetryMs) : fetchInterval;
                 await new Promise<void>((resolve) => {
                     const timer = setTimeout(resolve, interval);
                     this.cancelPoll = () => {
@@ -452,6 +491,7 @@ export class ProcessViewerViewModel implements ViewModel {
 
     dispose() {
         this.disposed = true;
+        this.unsubVisibility();
         if (this.cancelPoll) {
             this.cancelPoll();
             this.cancelPoll = null;
