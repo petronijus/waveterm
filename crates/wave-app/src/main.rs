@@ -1,5 +1,6 @@
 //! waveterm-next: terminals and web pages side by side in one native window.
 
+mod backend;
 mod browser;
 mod layout;
 mod terminal;
@@ -103,7 +104,16 @@ fn main() {
         gpui_kit::init(cx);
         Theme::change(ThemeMode::Dark, None, cx);
         cx.bind_keys(key_bindings());
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| {
+            // The windows first, as ending wavesrv takes a moment. The last
+            // one ends the app. Later, as this comes from a window that is
+            // still busy with the key.
+            cx.defer(|cx| {
+                for window in cx.windows() {
+                    let _ = window.update(cx, |_, window, _| window.remove_window());
+                }
+            });
+        });
         cx.set_menus(menus());
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

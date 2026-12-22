@@ -273,6 +273,22 @@ impl Client {
     }
 }
 
+impl Client {
+    pub(crate) fn post<T: DeserializeOwned>(&self, path: &str, body: &Value) -> Result<T, RpcError> {
+        let failed = |error: ureq::Error| RpcError::Remote(format!("{path}: {error}"));
+        let mut response = self
+            .shared
+            .http
+            .post(format!("http://{}{path}", self.shared.web))
+            .header(AUTH_HEADER, &self.shared.auth_key)
+            .header("Content-Type", "application/json")
+            .send(body.to_string())
+            .map_err(failed)?;
+        let text = response.body_mut().with_config().limit(u64::MAX).read_to_string().map_err(failed)?;
+        serde_json::from_str(&text).map_err(|error| RpcError::Decode(error.to_string()))
+    }
+}
+
 /// How the next commands are sent. The commands themselves are methods
 /// generated from Wave's Go code.
 #[derive(Clone, Copy)]

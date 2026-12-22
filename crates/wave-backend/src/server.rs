@@ -1,5 +1,6 @@
 //! `wavesrv` as a child process.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -14,8 +15,13 @@ use crate::client::{Client, ConnectError};
 const START_LIMIT: Duration = Duration::from_secs(30);
 /// How long `wavesrv` gets to write its store before it is killed.
 const STOP_LIMIT: Duration = Duration::from_secs(5);
+/// How much of its log tells why it ended.
+const LAST_LINES: usize = 5;
 /// The line with which `wavesrv` says that it is ready.
 const READY: &str = "WAVESRV-ESTART";
+/// And the one that says that the data directory is in use.
+const LOCKED: &str = "error acquiring wave lock";
+const LOCK_RETRY_DELAY: Duration = Duration::from_millis(50);
 /// The first settings of a new configuration: Wave's usage statistics go to
 /// Wave's makers, and this is not their app.
 const FIRST_SETTINGS: &str = "{\n    \"telemetry:enabled\": false\n}\n";
@@ -24,6 +30,8 @@ const FIRST_SETTINGS: &str = "{\n    \"telemetry:enabled\": false\n}\n";
 pub enum StartError {
     #[error("{path}: {error}", path = path.display())]
     File { path: PathBuf, error: io::Error },
+    #[error("another copy is running with the data in {}", .0.display())]
+    Busy(PathBuf),
     #[error("wavesrv did not start: {0}")]
     Failed(String),
     #[error(transparent)]
@@ -50,7 +58,20 @@ pub struct Server {
 }
 
 impl Server {
+    /// Waits a while for an earlier `wavesrv` with the same data to end. After a
+    /// crash of the app it may still be storing, and the lock can outlive the
+    /// process by a moment, in a child that it was just starting.
     pub fn start(options: &ServerOptions) -> Result<Self, StartError> {
+        let limit = Instant::now() + STOP_LIMIT;
+        loop {
+            match Self::try_start(options) {
+                Err(StartError::Busy(_)) if Instant::now() < limit => thread::sleep(LOCK_RETRY_DELAY),
+                result => return result,
+            }
+        }
+    }
+
+    fn try_start(options: &ServerOptions) -> Result<Self, StartError> {
         let failed = |path: &Path| {
             let path = path.to_path_buf();
             move |error| StartError::File { path, error }
@@ -100,10 +121,13 @@ impl Server {
         // From here on dropping it stops the process.
         let unknown = SocketAddr::from(([127, 0, 0, 1], 0));
         let mut server = Self { process, websocket: unknown, web: unknown, version: String::new(), auth_key };
-        // The sender goes away with the process's output.
-        let line = started.recv_timeout(START_LIMIT).map_err(|_| {
-            StartError::Failed("it ended or stayed silent; its log says why (another copy may be running)".into())
-        })?;
+        let line = started
+            .recv_timeout(START_LIMIT)
+            .unwrap_or_else(|_| Err("it did not get ready in time".into()))
+            .map_err(|log| match log.contains(LOCKED) {
+                true => StartError::Busy(options.data.clone()),
+                false => StartError::Failed(log),
+            })?;
         (server.websocket, server.web, server.version) =
             parse_ready(&line).ok_or_else(|| StartError::Failed(format!("unexpected line: {line}")))?;
         tracing::info!(version = server.version, "wavesrv is ready");
@@ -136,17 +160,29 @@ impl Drop for Server {
     }
 }
 
-/// Reads the output to its end, or `wavesrv` would stop on a full pipe.
-fn log(output: impl Read + Send + 'static, ready: Option<Sender<String>>) {
+/// Reads the output to its end, or `wavesrv` would stop on a full pipe. Sends
+/// the line that says it is ready, or the last ones when it ends before that.
+fn log(output: impl Read + Send + 'static, mut ready: Option<Sender<Result<String, String>>>) {
     let body = move || {
+        let mut last = VecDeque::new();
         for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
             let line = String::from_utf8_lossy(&line);
-            match &ready {
-                Some(ready) if line.starts_with(READY) => {
-                    let _ = ready.send(line.into_owned());
-                }
-                _ => tracing::debug!(target: "wavesrv", "{line}"),
+            if line.starts_with(READY)
+                && let Some(ready) = ready.take()
+            {
+                let _ = ready.send(Ok(line.into_owned()));
+                continue;
             }
+            tracing::debug!(target: "wavesrv", "{line}");
+            if ready.is_some() {
+                last.push_back(line.into_owned());
+                if last.len() > LAST_LINES {
+                    last.pop_front();
+                }
+            }
+        }
+        if let Some(ready) = ready {
+            let _ = ready.send(Err(Vec::from(last).join("\n")));
         }
     };
     thread::Builder::new().name("wavesrv-log".into()).spawn(body).expect("a thread for the log");

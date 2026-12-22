@@ -1,5 +1,8 @@
 //! How panes share the window: a tree of rows and columns. No user interface
-//! here, only the tree and its geometry.
+//! here, only the tree, its geometry, and the form in which Wave stores it.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PaneId(pub u64);
@@ -72,6 +75,73 @@ enum Node {
     },
 }
 
+impl Node {
+    /// Without empty splits, splits of one, and splits along the axis of the
+    /// split they are in; with weights that add up to 1.
+    fn tidy(self) -> Option<Self> {
+        let Self::Split { axis, children } = self else { return Some(self) };
+        let mut kept: Vec<(f32, Self)> = Vec::new();
+        for (weight, child) in children {
+            match child.tidy() {
+                Some(Self::Split { axis: inner, children }) if inner == axis => {
+                    kept.extend(children.into_iter().map(|(share, child)| (weight * share, child)));
+                }
+                Some(child) => kept.push((weight, child)),
+                None => {}
+            }
+        }
+        if kept.len() < 2 {
+            return kept.pop().map(|(_, only)| only);
+        }
+        // Stored sizes are whatever was stored.
+        let is_usable = |weight: f32| weight.is_finite() && weight > 0.0;
+        if !kept.iter().all(|(weight, _)| is_usable(*weight)) {
+            kept.iter_mut().for_each(|(weight, _)| *weight = 1.0);
+        }
+        let total: f32 = kept.iter().map(|(weight, _)| weight).sum();
+        kept.iter_mut().for_each(|(weight, _)| *weight /= total);
+        Some(Self::Split { axis, children: kept })
+    }
+
+    fn without(self, target: PaneId) -> Option<Self> {
+        match self {
+            Self::Pane(id) => (id != target).then_some(self),
+            Self::Split { axis, children } => {
+                let kept = children.into_iter().filter_map(|(w, child)| Some((w, child.without(target)?)));
+                Some(Self::Split { axis, children: kept.collect() })
+            }
+        }
+    }
+}
+
+/// A node of the tree as Wave's interface stores it (`LayoutNode` in its
+/// `frontend/layout/lib/types.ts`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WaveNode {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<WaveLeaf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    children: Option<Vec<WaveNode>>,
+    /// Where the children go. A node without any still has one, crosswise to
+    /// the split it is in.
+    #[serde(default)]
+    flex_direction: String,
+    #[serde(default)]
+    size: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WaveLeaf {
+    #[serde(default)]
+    block_id: String,
+}
+
+/// The size of a new node in Wave, so also the average one here.
+const WAVE_SIZE: f32 = 10.0;
+
 /// No pane is dragged below this many points.
 const MIN_PANE: f32 = 80.0;
 
@@ -82,8 +152,78 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub fn new(pane: PaneId, gap: f32) -> Self {
-        Self { root: Some(Node::Pane(pane)), gap }
+    pub fn new(gap: f32) -> Self {
+        Self { root: None, gap }
+    }
+
+    /// The tree Wave stored. `pane` says which pane a block is in; what it
+    /// does not know is left out.
+    pub fn from_wave(tree: Value, gap: f32, mut pane: impl FnMut(&str) -> Option<PaneId>) -> Self {
+        fn walk(node: WaveNode, pane: &mut impl FnMut(&str) -> Option<PaneId>) -> Option<Node> {
+            if let Some(leaf) = node.data {
+                return pane(&leaf.block_id).map(Node::Pane);
+            }
+            let axis = if node.flex_direction == "column" { Axis::Column } else { Axis::Row };
+            let children = node.children.unwrap_or_default().into_iter();
+            let children = children.filter_map(|child| Some((child.size, walk(child, pane)?))).collect();
+            Some(Node::Split { axis, children })
+        }
+        let root = match serde_json::from_value::<Option<WaveNode>>(tree) {
+            Ok(root) => root.and_then(|root| walk(root, &mut pane)).and_then(Node::tidy),
+            Err(error) => {
+                tracing::warn!(%error, "the stored layout is not one");
+                None
+            }
+        };
+        Self { root, gap }
+    }
+
+    /// The tree for Wave to store. A pane's node is named after its block; a
+    /// pane without a block is left out.
+    pub fn to_wave(&self, block: impl Fn(PaneId) -> Option<String>) -> Value {
+        fn walk(node: &Node, outer: Axis, size: f32, id: String, block: &impl Fn(PaneId) -> String) -> WaveNode {
+            let name = |axis| if axis == Axis::Row { "row" } else { "column" }.to_string();
+            match node {
+                Node::Pane(pane) => {
+                    let block_id = block(*pane);
+                    let across = if outer == Axis::Row { Axis::Column } else { Axis::Row };
+                    let (data, flex_direction) = (Some(WaveLeaf { block_id: block_id.clone() }), name(across));
+                    WaveNode { id: block_id, data, children: None, flex_direction, size }
+                }
+                Node::Split { axis, children } => {
+                    let count = children.len() as f32;
+                    let children = children.iter().enumerate().map(|(index, (weight, child))| {
+                        walk(child, *axis, weight * count * WAVE_SIZE, format!("{id}-{index}"), block)
+                    });
+                    let children = Some(children.collect());
+                    WaveNode { id, data: None, children, flex_direction: name(*axis), size }
+                }
+            }
+        }
+        let mut root = self.root.clone();
+        for pane in self.panes() {
+            if block(pane).is_none() {
+                root = root.and_then(|root| root.without(pane));
+            }
+        }
+        let root = root.and_then(Node::tidy);
+        let root = root
+            .map(|root| walk(&root, Axis::Column, WAVE_SIZE, "split".into(), &|pane| block(pane).unwrap_or_default()));
+        serde_json::to_value(root).unwrap_or_default()
+    }
+
+    /// Put `new` at the right edge, as wide as the others are on average.
+    pub fn append(&mut self, new: PaneId) {
+        self.root = Some(match self.root.take() {
+            None => Node::Pane(new),
+            Some(Node::Split { axis: Axis::Row, mut children }) => {
+                let count = children.len() as f32;
+                children.iter_mut().for_each(|(weight, _)| *weight *= count / (count + 1.0));
+                children.push((1.0 / (count + 1.0), Node::Pane(new)));
+                Node::Split { axis: Axis::Row, children }
+            }
+            Some(root) => Node::Split { axis: Axis::Row, children: vec![(0.5, root), (0.5, Node::Pane(new))] },
+        });
     }
 
     pub fn panes(&self) -> Vec<PaneId> {
@@ -126,22 +266,7 @@ impl Layout {
 
     /// Take a pane out; its siblings share its space.
     pub fn remove(&mut self, target: PaneId) {
-        fn walk(node: Node, target: PaneId) -> Option<Node> {
-            match node {
-                Node::Pane(id) => (id != target).then_some(node),
-                Node::Split { axis, children } => {
-                    let mut kept: Vec<_> =
-                        children.into_iter().filter_map(|(w, child)| Some((w, walk(child, target)?))).collect();
-                    if kept.len() == 1 {
-                        return kept.pop().map(|(_, only)| only);
-                    }
-                    let total: f32 = kept.iter().map(|(w, _)| w).sum();
-                    kept.iter_mut().for_each(|(w, _)| *w /= total);
-                    Some(Node::Split { axis, children: kept })
-                }
-            }
-        }
-        self.root = self.root.take().and_then(|root| walk(root, target));
+        self.root = self.root.take().and_then(|root| root.without(target)).and_then(Node::tidy);
     }
 
     /// Where every pane and divider goes within `area`.
@@ -238,7 +363,8 @@ mod tests {
 
     /// A on the left; B above C on the right.
     fn three() -> Layout {
-        let mut layout = Layout::new(A, 10.0);
+        let mut layout = Layout::new(10.0);
+        layout.append(A);
         assert!(layout.split(A, Axis::Row, B));
         assert!(layout.split(B, Axis::Column, C));
         layout
@@ -258,7 +384,8 @@ mod tests {
 
     #[test]
     fn splitting_along_the_same_axis_adds_a_sibling() {
-        let mut layout = Layout::new(A, 0.0);
+        let mut layout = Layout::new(0.0);
+        layout.append(A);
         layout.split(A, Axis::Row, B);
         layout.split(A, Axis::Row, C);
         assert_eq!(layout.panes(), [A, C, B]);
@@ -306,5 +433,81 @@ mod tests {
         assert_eq!(layout.neighbour(B, Direction::Down, AREA), Some(C));
         assert_eq!(layout.neighbour(A, Direction::Left, AREA), None);
         assert!(matches!(layout.neighbour(A, Direction::Right, AREA), Some(B | C)));
+    }
+
+    fn block(pane: PaneId) -> Option<String> {
+        Some(format!("block-{}", pane.0))
+    }
+
+    fn pane(block: &str) -> Option<PaneId> {
+        block.strip_prefix("block-")?.parse().ok().map(PaneId)
+    }
+
+    #[test]
+    fn a_split_within_its_own_axis_becomes_part_of_it() {
+        let d = PaneId(4);
+        let mut layout = three();
+        layout.split(C, Axis::Row, d);
+        layout.remove(B);
+        let (panes, dividers) = layout.arrange(Rect { width: 1020.0, ..AREA });
+        assert_eq!(panes.iter().map(|(_, rect)| rect.width).collect::<Vec<_>>(), [500.0, 250.0, 250.0]);
+        assert!(dividers.iter().all(|divider| divider.path.is_empty()));
+    }
+
+    #[test]
+    fn an_appended_pane_gets_an_equal_share() {
+        let mut layout = Layout::new(0.0);
+        [A, B, C].into_iter().for_each(|pane| layout.append(pane));
+        assert_eq!(layout.panes(), [A, B, C]);
+        assert!((rect(&layout, C).width - AREA.width / 3.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn wave_stores_the_tree_its_own_way() {
+        let layout = three();
+        let leaf = |block: &str, direction: &str| {
+            serde_json::json!({
+                "id": block, "data": { "blockId": block }, "flexDirection": direction, "size": 10.0
+            })
+        };
+        let expected = serde_json::json!({
+            "id": "split", "flexDirection": "row", "size": 10.0, "children": [
+                leaf("block-1", "column"),
+                { "id": "split-1", "flexDirection": "column", "size": 10.0,
+                  "children": [leaf("block-2", "row"), leaf("block-3", "row")] },
+            ]
+        });
+        let stored = layout.to_wave(block);
+        assert_eq!(stored, expected);
+        let again = Layout::from_wave(stored, 10.0, pane);
+        assert_eq!(again.arrange(AREA), layout.arrange(AREA));
+    }
+
+    #[test]
+    fn panes_without_a_block_are_not_stored() {
+        let stored = three().to_wave(|pane| block(pane).filter(|_| pane != B));
+        assert_eq!(Layout::from_wave(stored, 10.0, pane).panes(), [A, C]);
+        assert_eq!(three().to_wave(|_| None), Value::Null);
+    }
+
+    #[test]
+    fn a_stored_tree_may_be_anything() {
+        for (tree, panes) in [
+            (Value::Null, vec![]),
+            (serde_json::json!("nonsense"), vec![]),
+            (serde_json::json!({ "id": "x", "children": [], "flexDirection": "row", "size": 1 }), vec![]),
+            (
+                serde_json::json!({ "id": "x", "flexDirection": "row", "size": 1, "children": [
+                    { "id": "a", "data": { "blockId": "block-1" }, "size": 0 },
+                    { "id": "b", "data": { "blockId": "gone" }, "size": 5 },
+                    { "id": "c", "data": { "blockId": "block-3" }, "size": -3 },
+                ] }),
+                vec![A, C],
+            ),
+        ] {
+            let layout = Layout::from_wave(tree, 10.0, pane);
+            assert_eq!(layout.panes(), panes);
+            assert!(layout.arrange(AREA).0.iter().all(|(_, rect)| rect.width >= 500.0));
+        }
     }
 }

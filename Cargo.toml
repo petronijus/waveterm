@@ -9,6 +9,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+wave-backend = { path = "crates/wave-backend" }
 wave-term = { path = "crates/wave-term" }
 
 # GPUI with its component library; gpui-webview hosts the system web view.

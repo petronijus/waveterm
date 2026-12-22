@@ -38,8 +38,12 @@ dependencies are optimised):
 | idle CPU, 10 terminals | 5.6 % | 0.0 % |
 | `seq 1 200000`, until the program ended | 0.43 s | 0.41 s |
 
-Not in them: the backend (`wavesrv`, about 35 MB) that this app will need
-too, browser panes with their WebKit processes, and the time from a key press
+Since the panes run on `wavesrv` (measured the same day, the same way): 62 MB
+and 17 MB for `wavesrv` with one terminal, 71 MB and 25 MB with ten; idle CPU
+0.0 % and 0.3 %. The screen now follows bulk output at `wavesrv`'s speed, see
+phase 2.
+
+Not in them: browser panes with their WebKit processes, and the time from a key press
 to pixels, which is not measured yet.
 
 ### 2. On Wave's backend
@@ -47,10 +51,14 @@ to pixels, which is not measured yet.
 - [x] Start `wavesrv`, authenticate, speak `wshrpc` over its websocket, connect again after a loss (`wave-backend`)
 - [x] Rust types and commands for the RPC generated from the Go ones (`just gen-rpc`)
 - [x] A terminal session over a block's controller (`wave_backend::open_terminal`), tested against the real `wavesrv`
-- [ ] The app's terminal panes use it (then SSH, WSL and durable sessions come with it)
+- [x] The app's panes are blocks of `wavesrv`, and the next start brings them back: programs start again, their output stays
+- [ ] Terminals on other computers: choosing a connection, its state, SSH's questions, WSL, durable sessions
+- [ ] `wavesrv` ends by itself: say so and start it again
 - [ ] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit
-- [ ] In `wavesrv`: deleting the last block of a tab over RPC fails with a nil pointer (`DeleteBlockCommand`)
-- [ ] Workspaces, tabs and layouts read from and written to Wave's own store
+- [ ] In `wavesrv`: deleting the last block of a tab over RPC fails with a nil pointer (`DeleteBlockCommand`). The app is not affected, it uses the object service
+- [x] The layout of a tab read from and written to the store, in Wave's own form
+- [ ] Workspaces and tabs
+- [ ] Blocks that a program opens (`wsh view`, `wsh web`) appear while the app runs, not at its next start
 - [ ] Settings and themes from Wave's configuration files
 
 ### 3. The other panes

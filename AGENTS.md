@@ -22,6 +22,10 @@ adding a feature or a dependency.
   `input.rs`; `wry` only in `wave-app`'s `browser.rs`.
 - Input to a block goes one message at a time, each after the answer to the
   last: `wavesrv` may reorder messages that are on their way together.
+- Everything that changes the store goes through the app's `Backend`, in order: a
+  layout must not be stored before the blocks it names.
+- The app has its own data and configuration directories, never Wave's: two
+  `wavesrv` cannot share one.
 - Web pages are untrusted. What a page sends over IPC may move the focus and
   nothing else.
 - `unsafe` needs a `SAFETY` comment (clippy enforces it). The one on
@@ -54,9 +58,11 @@ run.
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
 crates/wave-backend/ Wave's Go server: start it, talk to it, a block as a terminal (no UI)
+  src/store.rs      a tab, its blocks and their layout in Wave's store
   src/generated.rs  the RPC, written by `just gen-rpc`; never edited by hand
 crates/wave-app/    the application
-  src/layout.rs     the tree of panes and its geometry (no UI)
+  src/backend.rs    the thread that starts `wavesrv` and writes to its store
+  src/layout.rs     the tree of panes, its geometry, Wave's form of it (no UI)
   src/workspace.rs  the window: panes, focus, dragging
   src/terminal.rs   draws a screen, sends keys and mouse
   src/browser.rs    address bar and the system's web view

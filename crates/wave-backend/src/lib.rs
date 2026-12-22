@@ -8,6 +8,7 @@ mod client_tests;
 mod generated;
 mod json;
 mod server;
+mod store;
 mod terminal;
 
 pub use client::{Caller, Client, ConnectError, FileContent, RpcError, Stream, Subscription};

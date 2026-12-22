@@ -8,8 +8,8 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use wave_term::{
-    CursorShape, Event, KeyInput, MouseAction, MouseButton as TermButton, MouseInput, Rgb, Row, Screen, SelectionKind,
-    Session, Size as GridSize, SpawnError, SpawnOptions, UnderlineStyle as TermUnderline,
+    CursorShape, Event, KeyInput, MouseAction, MouseButton as TermButton, MouseInput, Notify, Rgb, Row, Screen,
+    SelectionKind, Session, Size as GridSize, SpawnError, UnderlineStyle as TermUnderline,
 };
 
 use crate::{Copy, Paste};
@@ -24,6 +24,9 @@ const FONT_FAMILY: &str = "Menlo";
 const FONT_FAMILY: &str = "Cascadia Mono";
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 const FONT_FAMILY: &str = "DejaVu Sans Mono";
+
+/// What shells exit with after SIGHUP and SIGTERM.
+const KILLED: [i32; 2] = [128 + 1, 128 + 15];
 
 pub enum TerminalEvent {
     TitleChanged,
@@ -69,14 +72,17 @@ impl Focusable for TerminalView {
 }
 
 impl TerminalView {
-    /// Start a program and the view it draws in.
-    pub fn open(options: SpawnOptions, cx: &mut App) -> Result<Entity<Self>, SpawnError> {
+    /// Open a session and the view it draws in.
+    pub fn open(
+        session: impl FnOnce(Notify) -> Result<Session, SpawnError>,
+        cx: &mut App,
+    ) -> Result<Entity<Self>, SpawnError> {
         let (sender, events) = unbounded();
         let notify = Arc::new(move |event| {
             // The view is gone when nobody receives.
             let _ = sender.unbounded_send(event);
         });
-        let session = Session::spawn(options, notify)?;
+        let session = session(notify)?;
         Ok(cx.new(|cx| Self::new(session, events, cx)))
     }
 
@@ -117,6 +123,12 @@ impl TerminalView {
             }
             Event::Bell => {}
             Event::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            // Ended by something else than its user, such as the computer
+            // that shuts down: what it wrote stays.
+            Event::Exited(code) if code < 0 || KILLED.contains(&code) => {
+                self.title = format!("{} (ended)", self.title).into();
+                cx.emit(TerminalEvent::TitleChanged);
+            }
             Event::Exited(_) => cx.emit(TerminalEvent::Exited),
         }
     }

@@ -71,7 +71,7 @@ build:
 
 # Run the app (debug build)
 run *args:
-    cargo run --locked --features driver -- {{ args }}
+    wavesrv="$(tools/dev/wavesrv-path.sh)"; WAVESRV="$wavesrv" cargo run --locked --features driver -- {{ args }}
 
 # Drop what the last builds left in target/debug that the recipes above do not use
 prune:

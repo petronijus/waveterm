@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use wave_backend::rpc::{BlockDef, CommandCreateBlockData, CommandDeleteBlockData};
 use wave_backend::{Client, Server, ServerOptions, open_terminal};
 use wave_term::{Event, KeyInput, Session, Size, Theme};
 
@@ -26,18 +25,12 @@ fn start(directory: &Path) -> Server {
 }
 
 fn first_tab(client: &Client) -> String {
-    let workspaces = client.rpc().workspace_list().unwrap();
-    workspaces[0].workspace_data.as_ref().unwrap().active_tab_id.clone()
+    client.current_tab().unwrap().oid
 }
 
 fn create_terminal(client: &Client, tab: &str) -> String {
-    let meta = json!({ "view": "term", "controller": "shell" }).as_object().unwrap().clone();
-    let block = CommandCreateBlockData {
-        tab_id: tab.into(),
-        block_def: Some(BlockDef { meta, ..Default::default() }),
-        ..Default::default()
-    };
-    client.rpc().create_block(&block).unwrap().oid
+    let meta = json!({ "view": "term", "controller": "shell" });
+    client.create_block(tab, meta.as_object().unwrap()).unwrap()
 }
 
 struct Terminal {
@@ -53,7 +46,9 @@ impl Terminal {
             let _ = sender.lock().unwrap().send(event);
         });
         let size = Size { columns: 60, rows: 12, cell_width: 8, cell_height: 16 };
-        Self { session: open_terminal(client, tab, block, size, Theme::default(), notify).unwrap(), events }
+        let block = block.to_string();
+        let session = open_terminal(client, tab, move || Ok(block), Some(size), Theme::default(), notify).unwrap();
+        Self { session, events }
     }
 
     fn run(&self, command: &str) {
@@ -114,10 +109,57 @@ fn a_block_is_a_terminal() {
     terminal.run("exit 3");
     assert_eq!(terminal.wait_for_exit(), 3);
 
-    // A second one, because wavesrv 0.14.6 fails to delete the last of a tab.
     create_terminal(&client, &tab);
-    client.rpc().delete_block(&CommandDeleteBlockData { block_id: block.clone() }).unwrap();
+    client.delete_block(&block).unwrap();
     assert!(!client.rpc().get_tab(&tab).unwrap().unwrap().block_ids.contains(&block));
+}
+
+#[test]
+#[ignore = "needs wavesrv: just test-backend"]
+fn a_start_waits_for_the_one_before_it_to_end() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = start(directory.path());
+    let ending = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        drop(first);
+    });
+    start(directory.path()).connect("tab:test").unwrap().current_tab().unwrap();
+    ending.join().unwrap();
+}
+
+#[test]
+#[ignore = "needs wavesrv: just test-backend"]
+fn a_window_is_in_the_store() {
+    let directory = tempfile::tempdir().unwrap();
+    let (tab, blocks) = {
+        let server = start(directory.path());
+        let client = server.connect("tab:test").unwrap();
+        let tab = client.current_tab().unwrap();
+        assert!(tab.block_ids.is_empty(), "the first tab of all is empty");
+        let blocks = [create_terminal(&client, &tab.oid), create_terminal(&client, &tab.oid)];
+        assert_eq!(client.block(&blocks[0]).unwrap().meta["view"], "term");
+
+        let mut layout = client.layout(&tab).unwrap();
+        layout.root_node = json!({ "id": "root", "flexDirection": "row", "size": 10 });
+        layout.focused_node_id = "root".into();
+        client.set_layout(&layout).unwrap();
+        (tab, blocks)
+    };
+    let server = start(directory.path());
+    let client = server.connect("tab:test").unwrap();
+    let again = client.current_tab().unwrap();
+    assert_eq!((&again.oid, &again.block_ids[..]), (&tab.oid, &blocks[..]));
+    let layout = client.layout(&again).unwrap();
+    assert_eq!((layout.focused_node_id.as_str(), &layout.root_node["id"]), ("root", &json!("root")));
+
+    for block in &blocks {
+        client.delete_block(block).unwrap();
+    }
+    assert!(client.current_tab().is_err(), "the last block takes the window with it");
+    drop((client, server));
+    let server = start(directory.path());
+    let tab = server.connect("tab:test").unwrap().current_tab().unwrap();
+    assert_eq!(tab.block_ids.len(), 1, "a window after the first comes with a terminal");
 }
 
 #[test]
@@ -141,6 +183,32 @@ fn the_past_outlives_the_server() {
     terminal.wait_for_text("42 before");
     terminal.run("echo $((6 * 8)) after");
     terminal.wait_for_text("48 after");
+}
+
+#[test]
+#[ignore = "needs wavesrv: just test-backend"]
+fn typing_does_not_wait_for_the_block() {
+    let directory = tempfile::tempdir().unwrap();
+    let server = start(directory.path());
+    let client = server.connect("tab:test").unwrap();
+    let tab = first_tab(&client);
+    let (sender, events) = channel();
+    let sender = Mutex::new(sender);
+    let notify = Arc::new(move |event| {
+        let _ = sender.lock().unwrap().send(event);
+    });
+    let (made, block) = channel();
+    let wait = move || block.recv().unwrap();
+    let session = open_terminal(&client, &tab, wait, None, Theme::default(), notify).unwrap();
+    let terminal = Terminal { session, events };
+    terminal.run("echo early $(stty size)");
+    terminal.session.resize(Size { columns: 61, rows: 13, cell_width: 8, cell_height: 16 });
+    made.send(Ok(create_terminal(&client, &tab))).unwrap();
+    terminal.wait_for_text("early 13 61");
+
+    let session =
+        open_terminal(&client, &tab, || Err("no such thing".into()), None, Theme::default(), Arc::new(|_| {}));
+    Terminal { session: session.unwrap(), events: channel().1 }.wait_for_text("no such thing");
 }
 
 #[test]

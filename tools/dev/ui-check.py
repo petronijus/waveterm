@@ -3,7 +3,8 @@
 
 Runs the debug build with GPUI Kit's driver (`GPUI_KIT_DRIVER=stdin`): the
 app stays in the background and gets its input in-process, so nothing on the
-desktop is touched. What is typed goes to real shells, which prove what they
+desktop is touched, and it gets a home of its own, with its own `wavesrv` and
+store. What is typed goes to real shells, which prove what they
 received by writing files; the browser pane loads a page from a server in
 this script. Screenshots land in target/ui/ (without web pages: those are
 native views GPUI does not paint).
@@ -32,17 +33,19 @@ PATIENCE = 15.0
 
 
 class App:
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, wavesrv: str) -> None:
         name = "waveterm-next.exe" if os.name == "nt" else "waveterm-next"
         env = os.environ | {
             "GPUI_KIT_DRIVER": "stdin",
             "GPUI_KIT_DRIVER_SIZE": "1200x760",
             "HOME": str(home),
             "USERPROFILE": str(home),
+            "LOCALAPPDATA": str(home / "AppData" / "Local"),
+            "WAVESRV": wavesrv,
             "PS1": "$ ",
         }
-        if os.name != "nt":
-            env["SHELL"] = "/bin/sh"
+        for name_of_real_directory in ["XDG_DATA_HOME", "XDG_CONFIG_HOME"]:
+            env.pop(name_of_real_directory, None)
         self.process = subprocess.Popen(
             [ROOT / "target" / "debug" / name], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
         )
@@ -62,6 +65,20 @@ class App:
     def run_in_shell(self, line: str) -> None:
         self.do(f"type {line}")
         self.do("key enter")
+
+    def quit(self) -> None:
+        self.press_last(f"key {MAIN_KEY}-q")
+
+    def press_last(self, command: str) -> None:
+        """Something that ends the app, maybe before it answers."""
+        assert self.process.stdin
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+        try:
+            code = self.process.wait(PATIENCE)
+        except subprocess.TimeoutExpired:
+            raise AssertionError("the app does not end") from None
+        assert code == 0, f"the app ended with {code}"
 
     def shot(self, name: str) -> None:
         try:
@@ -96,15 +113,22 @@ class Pages(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def check(app: App, home: Path, port: int) -> None:
+def step(text: str) -> None:
+    print(f"  ok  {text}", flush=True)
+
+
+def reader(home: Path):
     def written(name: str) -> str:
         path = home / name
         return path.read_text().strip() if path.exists() else ""
 
-    def step(text: str) -> None:
-        print(f"  ok  {text}", flush=True)
+    return written
 
-    app.do("wait 1000")
+
+def check(app: App, home: Path, port: int) -> None:
+    written = reader(home)
+
+    app.do("wait 1500")
     app.run_in_shell("echo first pane> one")
     wait_for("the first shell to get what was typed", lambda: written("one") == "first pane")
     step("typing reaches the shell")
@@ -165,25 +189,88 @@ def check(app: App, home: Path, port: int) -> None:
     assert int(written("wide").split()[1]) > 1.8 * columns, "the last pane did not grow"
     step("a shell that ends closes its pane, and the other grows")
 
+    # Three panes for the next start: a shell above another, and a page.
+    app.do(f"key {MAIN_KEY}-b")
+    app.do("wait 500")
+    app.do(f"type localhost:{port}/kept")
+    app.do("key enter")
+    wait_for("the second page to load", lambda: "/kept" in Pages.seen)
+    app.do("key ctrl-shift-left")
+    app.do(f"key {MAIN_KEY}-shift-d")
+    app.run_in_shell("stty size > ~/before; echo $$ > ~/shell-before")
+    wait_for("the lower shell to answer", lambda: written("shell-before") != "")
+    app.quit()
+    step("the app quits")
+
+
+def check_restart(app: App, home: Path) -> None:
+    written = reader(home)
+    wait_for("the page to load again", lambda: "/kept" in Pages.seen)
+    app.do("wait 1000")
+    app.run_in_shell("stty size > ~/after; echo $$ > ~/shell-after")
+    wait_for("the active shell to answer", lambda: written("shell-after") != "")
+    assert written("shell-after") != written("shell-before"), "the old shell should have ended with the app"
+    assert written("after") == written("before"), f"{written('before')} was the size, now {written('after')}"
+    app.do("key ctrl-shift-up")
+    app.run_in_shell("echo up > ~/upper")
+    wait_for("the shell above it", lambda: written("upper") == "up")
+    app.do("wait 300")
+    app.shot("restored")
+    step("the next start has the same panes in the same places")
+
+    for _ in range(2):
+        app.do(f"key {MAIN_KEY}-w")
+        app.do("wait 200")
+    app.press_last(f"key {MAIN_KEY}-w")
+    step("closing the last pane ends the app")
+
+
+def check_empty(app: App, home: Path) -> None:
+    written = reader(home)
+    app.do("wait 1500")
+    app.run_in_shell("stty size > ~/fresh")
+    wait_for("a shell in the new window", lambda: written("fresh") != "")
+    assert int(written("fresh").split()[1]) > 100, "it should have the window for itself"
+    app.quit()
+    step("after that the app starts with one new terminal")
+
 
 def main() -> int:
     subprocess.run(["cargo", "build", "--locked", "--features", "driver"], cwd=ROOT, check=True)
+    wavesrv = subprocess.run(
+        ["bash", ROOT / "tools" / "dev" / "wavesrv-path.sh"], check=True, stdout=subprocess.PIPE, text=True
+    ).stdout.strip()
     SHOTS.mkdir(parents=True, exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(prefix="waveterm-next-ui-") as directory:
-        app = App(Path(directory))
-        try:
-            check(app, Path(directory), server.server_port)
-        except AssertionError as error:
-            print(f"  FAILED  {error}", file=sys.stderr)
-            if app.process.poll() is None:
-                app.shot("failed")
-            return 1
-        finally:
-            if app.process.poll() is None:
-                app.process.kill()
-            app.process.wait()
+    # wavesrv's socket is in there, and its path must stay under 104 characters.
+    short = None if os.name == "nt" else "/tmp"
+    with tempfile.TemporaryDirectory(prefix="wn-ui-", dir=short) as directory:
+        home = Path(directory).resolve()
+        settings = home / ".config" / "waveterm-next" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        # A shell without the settings of whoever runs this.
+        shell = {} if os.name == "nt" else {"term:localshellpath": "/bin/sh"}
+        settings.write_text(json.dumps({"telemetry:enabled": False} | shell))
+        steps = [
+            lambda app: check(app, home, server.server_port),
+            lambda app: check_restart(app, home),
+            lambda app: check_empty(app, home),
+        ]
+        for run in steps:
+            Pages.seen.clear()
+            app = App(home, wavesrv)
+            try:
+                run(app)
+            except AssertionError as error:
+                print(f"  FAILED  {error}", file=sys.stderr)
+                if app.process.poll() is None:
+                    app.shot("failed")
+                return 1
+            finally:
+                if app.process.poll() is None:
+                    app.process.kill()
+                app.process.wait()
     return 0
 
 

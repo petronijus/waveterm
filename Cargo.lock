@@ -8833,8 +8833,11 @@ dependencies = [
  "futures",
  "gpui-kit",
  "gpui-webview",
+ "serde",
+ "serde_json",
  "tracing",
  "tracing-subscriber",
+ "wave-backend",
  "wave-term",
  "wry",
 ]

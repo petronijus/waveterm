@@ -23,6 +23,9 @@ const OUTPUT_FILE: &str = "term";
 /// How often to ask whether the program takes input yet, and for how long.
 const RETRY_DELAY: Duration = Duration::from_millis(10);
 const START_LIMIT: Duration = Duration::from_secs(3);
+/// How long a new view gets to say how large it is. A shell that starts in
+/// the wrong size draws its prompt twice.
+const FIRST_SIZE_LIMIT: Duration = Duration::from_millis(250);
 /// Clears the screen and the history: what is left when `wavesrv` empties the
 /// file.
 const CLEAR: &[u8] = b"\x1b[H\x1b[2J\x1b[3J";
@@ -30,36 +33,57 @@ const CLEAR: &[u8] = b"\x1b[H\x1b[2J\x1b[3J";
 /// Opens the terminal of a block and starts its program if it does not run.
 /// What the program wrote before comes first. The block's name is known to the
 /// program, and stays: dropping the session leaves the block as it is.
+///
+/// `block` may wait for the block to be made; what is typed until then is
+/// kept. Without a `size`, the first [`Session::resize`] gives it.
 pub fn open_terminal(
     client: &Client,
     tab: &str,
-    block: &str,
-    size: Size,
+    block: impl FnOnce() -> Result<String, String> + Send + 'static,
+    size: Option<Size>,
     theme: Theme,
     notify: Notify,
 ) -> Result<Session, SpawnError> {
-    let output = Arc::new(Mutex::new(None::<Output>));
     let (input, queue) = channel();
-    let link =
-        BlockLink { input: input.clone(), _subscriptions: subscribe(client, tab, block, &output, input.clone()) };
-    let reply = Box::new(move |bytes| {
-        let _ = input.send(Input::Bytes(bytes));
-    });
-    let (session, feed) = Session::attach(size, theme, Box::new(link), reply, notify)?;
-    *output.lock() = Some(Output { feed, position: 0, waiting: Some(Vec::new()), is_running: false });
+    let subscriptions = Arc::new(Mutex::new(None));
+    let view = Arc::downgrade(&subscriptions);
+    let link = BlockLink { input: input.clone(), _subscriptions: subscriptions };
+    let reply = {
+        let input = input.clone();
+        Box::new(move |bytes| {
+            let _ = input.send(Input::Bytes(bytes));
+        })
+    };
+    let (session, feed) = Session::attach(size.unwrap_or_default(), theme, Box::new(link), reply, notify)?;
+    let output = Arc::new(Mutex::new(Output { feed, position: 0, waiting: Some(Vec::new()), is_running: false }));
 
-    let program = Program { client: client.clone(), block: block.into(), size };
+    let client = client.clone();
     let tab = tab.to_string();
     let body = move || {
+        let block = match block() {
+            Ok(block) => block,
+            Err(error) => return complain(&output, &error),
+        };
+        {
+            let Some(view) = view.upgrade() else { return };
+            *view.lock() = Some(subscribe(&client, &tab, &block, &output, input));
+        }
+        let mut unsent = Unsent { size, ..Default::default() };
+        let limit = Instant::now() + FIRST_SIZE_LIMIT;
+        while unsent.size.is_none() {
+            match queue.recv_timeout(limit.saturating_duration_since(Instant::now())) {
+                Ok(input) => unsent.add(input),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+        let size = unsent.size.unwrap_or_default();
+        let program = Program { client, block, size };
         if let Err(error) = catch_up(&program.client, &program.block, &output) {
             tracing::warn!(%error, block = program.block, "the terminal's past could not be read");
         }
         if let Err(error) = resync(&program.client, &tab, &program.block, size) {
-            // The place where the program's own errors would be.
-            let text = format!("\r\n\x1b[31mThe program could not be started: {error}\x1b[0m\r\n");
-            if let Some(output) = output.lock().as_mut() {
-                output.feed.output(text.as_bytes());
-            }
+            complain(&output, &error.to_string());
         }
         // The subscriptions keep the output; this thread must not, or the
         // input would never end.
@@ -68,16 +92,20 @@ pub fn open_terminal(
             drop(output);
             weak
         };
-        program.send_input(&queue, || {
-            if let Some(output) = output.upgrade()
-                && let Some(output) = output.lock().as_mut()
-            {
-                output.is_running = true;
+        program.send_input(&queue, unsent, || {
+            if let Some(output) = output.upgrade() {
+                output.lock().is_running = true;
             }
         });
     };
     thread::Builder::new().name("block-input".into()).spawn(body).expect("a thread for the terminal");
     Ok(session)
+}
+
+/// In the place where the program's own errors would be.
+fn complain(output: &SharedOutput, error: &str) {
+    let text = format!("\r\n\x1b[31mThe program could not be started: {error}\x1b[0m\r\n");
+    output.lock().feed.output(text.as_bytes());
 }
 
 struct Output {
@@ -121,7 +149,7 @@ fn already_in(past: &[u8], waiting: &[Vec<u8>]) -> usize {
     (1..=waiting.len()).rev().find(|&count| past.ends_with(&waiting[..count].concat())).unwrap_or(0)
 }
 
-type SharedOutput = Arc<Mutex<Option<Output>>>;
+type SharedOutput = Arc<Mutex<Output>>;
 
 fn subscribe(
     client: &Client,
@@ -139,7 +167,6 @@ fn subscribe(
                 return;
             }
             let mut output = output.lock();
-            let Some(output) = output.as_mut() else { return };
             match change.file_op.as_str() {
                 "append" => match BASE64_STANDARD.decode(&change.data64) {
                     Ok(bytes) => output.append(bytes),
@@ -161,7 +188,6 @@ fn subscribe(
         move |event: &crate::generated::WaveEvent| {
             let Ok(status) = serde_json::from_value::<BlockControllerRuntimeStatus>(event.data.clone()) else { return };
             let mut output = output.lock();
-            let Some(output) = output.as_mut() else { return };
             match status.shell_proc_status.as_str() {
                 "running" => {
                     output.is_running = true;
@@ -178,9 +204,7 @@ fn subscribe(
         let (client, tab, block, output) = (client.clone_weak(), tab.to_string(), block.to_string(), output.clone());
         move || {
             let Some(client) = client.upgrade() else { return };
-            if let Some(output) = output.lock().as_mut() {
-                output.waiting.get_or_insert_default();
-            }
+            output.lock().waiting.get_or_insert_default();
             let (tab, block, output) = (tab.clone(), block.clone(), output.clone());
             let body = move || {
                 if let Err(error) = catch_up(&client, &block, &output) {
@@ -198,10 +222,9 @@ fn subscribe(
 }
 
 fn catch_up(client: &Client, block: &str, output: &SharedOutput) -> Result<(), RpcError> {
-    let position = output.lock().as_ref().map_or(0, |output| output.position);
+    let position = output.lock().position;
     let file = client.read_file(block, OUTPUT_FILE, position);
     let mut output = output.lock();
-    let Some(output) = output.as_mut() else { return Ok(()) };
     match file {
         Ok(Some(file)) => output.catch_up(&file.data, file.info.size),
         Ok(None) => output.catch_up(&[], position),
@@ -235,7 +258,8 @@ enum Input {
 
 struct BlockLink {
     input: Sender<Input>,
-    _subscriptions: [Subscription; 3],
+    /// None until the block is known.
+    _subscriptions: Arc<Mutex<Option<[Subscription; 3]>>>,
 }
 
 impl Link for BlockLink {
@@ -277,8 +301,8 @@ impl Program {
     /// handles each in a goroutine of its own: two that are on their way
     /// together may arrive in either order. What is typed meanwhile goes in
     /// the next message. Ends when nobody can type any more.
-    fn send_input(&self, queue: &Receiver<Input>, on_ready: impl Fn()) {
-        let Some(mut unsent) = self.wait_until_ready(queue) else { return };
+    fn send_input(&self, queue: &Receiver<Input>, unsent: Unsent, on_ready: impl Fn()) {
+        let Some(mut unsent) = self.wait_until_ready(queue, unsent) else { return };
         on_ready();
         loop {
             if let Some(size) = unsent.size.take() {
@@ -297,8 +321,7 @@ impl Program {
     /// `wavesrv` says that it started a program before the program can take
     /// input, and throws away what comes too early. So this repeats the size
     /// until it is accepted. Returns what was typed in the meantime.
-    fn wait_until_ready(&self, queue: &Receiver<Input>) -> Option<Unsent> {
-        let mut unsent = Unsent { size: Some(self.size), ..Default::default() };
+    fn wait_until_ready(&self, queue: &Receiver<Input>, mut unsent: Unsent) -> Option<Unsent> {
         loop {
             let give_up = Instant::now() + START_LIMIT;
             while Instant::now() < give_up {

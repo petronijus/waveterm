@@ -73,16 +73,32 @@ just setup
 | `just check` | formatting, clippy with warnings as errors, `just lint-docs`, `just test` | pre-push hook; Claude Code Stop hook |
 | `just test` | unit tests and `wave-term` against real programs on a real PTY | part of `just check` |
 | `just test-backend` | `wave-backend` against the real `wavesrv`: typing, output in order, a restart. Needs a checkout of Wave with a built backend (`WAVE_REPO`, `../waveterm` by default) or `WAVESRV` | part of `just ci` |
-| `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background | part of `just ci` |
+| `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background, with a home directory of its own. Needs `wavesrv` as above | part of `just ci` |
 | `just ci` | all of the above and the optimised build | before a commit that is meant to be pushed |
 
 What the tests cover: PTY to screen and back (typing, Ctrl, Alt, resize,
 colours, wide characters, selection, history, titles, clipboard requests,
-synchronized output), the RPC client against a scripted server, the layout tree's geometry, what the address bar makes
-of typed text, and in the running app typing, splits, focus, a page with a
-script, and closing. The PTY tests run almost only on macOS and Linux; on
+synchronized output), the RPC client against a scripted server, the layout
+tree's geometry and its stored form, what the address bar makes of typed text,
+and in the running app typing, splits, focus, a page with a script, closing,
+and the same panes after a restart. The PTY tests run almost only on macOS and Linux; on
 Windows there are two. Not covered: the look of the page itself, input
 methods, and shortcuts while a page has the keyboard.
+
+## wavesrv and its directories
+
+The app runs the `wavesrv` that `WAVESRV` names, or the one in `bin` beside its
+own program. `just run` and `just test-ui` set it to the one built in a checkout
+of Wave (`WAVE_REPO`, `../waveterm` by default).
+
+| | Data | Settings |
+|---|---|---|
+| macOS | `~/Library/Application Support/waveterm-next` | `~/.config/waveterm-next` |
+| Linux | `~/.local/share/waveterm-next` (`XDG_DATA_HOME`) | `~/.config/waveterm-next` (`XDG_CONFIG_HOME`) |
+| Windows | `%LOCALAPPDATA%\waveterm-next` | `%USERPROFILE%\.config\waveterm-next` |
+
+A start waits up to five seconds for an earlier `wavesrv` to let go of the data,
+then says that another copy is running. To start with an empty window, quit the app and move the data directory away.
 
 ## The RPC types
 

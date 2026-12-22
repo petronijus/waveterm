@@ -11,6 +11,8 @@ use gpui_webview::WebView;
 use wry::{PageLoadEvent, WebViewBuilder};
 
 pub enum BrowserEvent {
+    /// To another address.
+    Moved(String),
     TitleChanged,
     /// The page took the keyboard, which GPUI cannot see for itself.
     Focused,
@@ -112,7 +114,10 @@ impl BrowserView {
 
     fn on_page_event(&mut self, event: PageEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            PageEvent::Url(url) => self.address.update(cx, |address, cx| address.set_value(shown(&url), window, cx)),
+            PageEvent::Url(url) => {
+                self.address.update(cx, |address, cx| address.set_value(shown(&url), window, cx));
+                cx.emit(BrowserEvent::Moved(url));
+            }
             PageEvent::Title(title) => {
                 self.title = if title.is_empty() { "Browser".into() } else { title.into() };
                 cx.emit(BrowserEvent::TitleChanged);
