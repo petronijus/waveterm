@@ -148,6 +148,9 @@ Wave's own architecture and built to work **locally and over SSH** alike.
   and clamps timers while their tab is hidden (measured 120 rAF/s → 0), with audible pages
   exempt so background music keeps playing; git status polling and sysinfo plot rebuilds pause
   there too, and so does the process viewer.
+- **Terminal output never goes missing** — when a tab lost its connection to the backend or was still
+  loading, output could vanish and leave a full-screen app such as Claude Code garbled. The terminal
+  now notices the gap and reads it back.
 - **A working agent no longer keeps the GPU busy** — one smooth spinner is enough to redraw the whole
   window at the display's full refresh rate, for as long as an agent session runs. Every spinner now
   animates in steps: in our test the GPU process dropped from about 25% to 10% of a core.
@@ -230,9 +233,7 @@ task package             # build an installer for the current OS → ./make
 
 ## 🧭 Fork model
 
-- **`main`** mirrors upstream `wavetermdev/waveterm` and never carries fork work.
-- **`release`** is the integration branch — everything here is built and shipped from it.
-- Each feature lives on a focused `feat/*` branch, kept as a clean, rebaseable series.
+- **`main`** is the only branch: upstream plus all fork work, built and shipped from it.
 
 Deeper notes on what the fork adds and how it's maintained live in **[FORK.md](./FORK.md)**;
 day-to-day build/release detail is in **[BUILDING.md](./BUILDING.md)**.

@@ -18,63 +18,28 @@ git config user.email petronijus@bastla.com
 git config user.name petronijus
 ```
 
-## Branches
+## Branches — there is one: `main`
 
-- **`main`** — mirrors upstream `wavetermdev/waveterm`. **Never commit fork work here**; only
-  `git merge --ff-only upstream/main`. If fork commits ever land on `main`, reset it (needs
-  explicit approval): `git push origin --force-with-lease <clean-upstream-commit>:main`.
-- **`feat/<task>`** — one branch per task (e.g. `feat/theme-picker`, `feat/activity-indicator`),
-  each focused on a single task so it stays a clean, rebaseable series.
-- **`release`** — integration branch (`main` + merged task branches). **Builds & releases come
-  from `release`**, and new task branches are cut from `release`.
+- **`main`** holds everything: upstream plus all fork work. Work, commit, build and release from it.
+- **Never create a branch** (local, remote or for a worktree) unless Petr explicitly asks for one.
+  This also applies to agents and to big or risky changes.
+- No `--no-verify`, no force-push to `main`. Prefer new commits over amends.
 
-## Workflow — one task = one branch = one merge
+## Parallel sessions
 
-```sh
-# 1) start a task
-git checkout release && git pull
-git checkout -b feat/<task>
+Two sessions often work on this repo at once, in the same checkout. So:
 
-# 2) work, committing as you go (identity = petronijus@bastla.com)
-
-# 3) finish → fold into release + push
-git checkout release
-git merge feat/<task>            # fast-forward when release hasn't moved
-git push origin release feat/<task>
-```
-
-No `--no-verify`. No force-push to `main` (except the documented recovery, with explicit approval).
-Prefer new commits over amends.
-
-## Parallel work across windows (worktrees)
-
-This repo is often worked on from **two sessions at once**. To keep them from fighting over
-the index, working tree, and `./make`, give each session its own **git worktree** — one clone,
-separate directories, separate branches, shared history:
-
-```sh
-git worktree add ../waveterm-<task> feat/<task>        # one per in-flight feature
-git worktree list                                      # see who's where
-git worktree remove ../waveterm-<task>                 # when the task is merged
-```
-
-Convention: the main checkout (`~/Documents/Dev/waveterm`) stays on **`release`**; each feature
-lives in its own worktree. A fresh worktree has no deps — run `task init` in it
-once before the first build. npm 11 skips dependency install scripts it has not been told to
-allow (`npm warn install-scripts …`), so the Electron binary is not downloaded: follow with
-`node node_modules/electron/install.js`, and `npm install` in `.kilocode/skills/run-desktop` for
-the smoke suite. Each worktree has its own `./make`, so two `task package` builds can
-run at once without clobbering each other.
-
-Rules that hold **with or without** worktrees:
-
-- **One branch per session** — never two sessions on `release` doing merges.
-- **`git fetch` immediately before** any compare / merge / rebase / push — branch pointers move
-  under you; never trust a cached `origin/*`.
+- **`git fetch` and re-read `git status` + `git rev-parse HEAD`** before any commit, merge or push:
+  `main` moves under you. Integrate with `git pull --rebase` when the tree is clean.
+- **Stage only your own files.** Uncommitted changes you did not make belong to the other session.
 - **Never run two `task package` builds in the same working tree** (`task package` does
   `rm -rf make` and spawns long-lived children — concurrent builds collide and orphan processes).
-- An agent picking this repo up should `git fetch` and re-read `git rev-parse HEAD` + `git status`
-  before assuming any branch is where it left it.
+- A long build that must not collide with ongoing work gets a detached worktree, which needs no
+  branch: `git worktree add --detach ../waveterm-<purpose> main`; remove it when done. A fresh
+  worktree has no deps — run `task init` once. npm 11 skips dependency install scripts it has not
+  been told to allow (`npm warn install-scripts …`), so the Electron binary is not downloaded:
+  follow with `node node_modules/electron/install.js`, and `npm install` in
+  `.kilocode/skills/run-desktop` for the smoke suite.
 
 ## Tasks / planning
 
@@ -95,8 +60,8 @@ hand-rolled TIFF decoder was deliberately not carried over).
 
 ```sh
 git fetch upstream
-git checkout main && git merge --ff-only upstream/main && git push origin main
-git checkout feat/<task> && git rebase main     # then re-integrate into release
+git checkout main && git pull --ff-only
+git merge upstream/main && git push origin main
 ```
 
 ## Building & running
@@ -129,7 +94,7 @@ packaged build (`isDev()` gating). To show the apps launcher in a packaged build
 
 ## Releasing
 
-1. Ensure `release` is built and tested.
+1. Ensure `main` is built and tested.
 2. Bump the version — `task version -- pj` (`0.14.5-pj.10` → `-pj.11` → `-pj.12`, …). Commit it.
    **The version must change every release or auto-update is a no-op**: electron-updater
    compares `package.json` versions, never git tags, so ten releases all reading `0.14.5`
@@ -137,7 +102,7 @@ packaged build (`isDev()` gating). To show the apps launcher in a packaged build
 3. Tag + create the GitHub release. **Not a pre-release** — GitHub only puts the "Latest"
    badge on a full release, so marking these as pre-releases left the badge stranded on an
    old version:
-   `gh release create <tag> --target release --latest --title "…" --notes "…" --repo petronijus/waveterm`
+   `gh release create <tag> --target main --latest --title "…" --notes "…" --repo petronijus/waveterm`
 4. Build on each OS, then attach every artifact:
    `gh release upload <tag> ./make/<artifact> --repo petronijus/waveterm`
 5. **Attach the update manifests and blockmaps** — without them the updater 404s and every

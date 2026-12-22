@@ -1,7 +1,7 @@
 # Building & releasing the fork
 
 This fork is built **per-platform on each OS** (no hosted CI) — macOS on a Mac,
-Linux on a Linux box/VM, Windows on a Windows box/VM. Build from the `release`
+Linux on a Linux box/VM, Windows on a Windows box/VM. Build from the `main`
 branch (or whatever branch you want to ship).
 
 ## Prerequisites (all platforms)
@@ -21,7 +21,6 @@ Then, once per checkout:
 ```sh
 git clone https://github.com/petronijus/waveterm.git
 cd waveterm
-git checkout release
 task init        # npm install + go mod tidy (+ docsite deps)
 ```
 
@@ -167,5 +166,5 @@ gh release upload <tag> ./make/<artifact> --repo petronijus/waveterm
 # e.g. gh release upload v0.14.5-pj.1 ./make/Wave-linux-x86_64.AppImage --repo petronijus/waveterm
 ```
 
-(Create the release first with `gh release create <tag> --target release --latest --title "…" --notes "…"`.
+(Create the release first with `gh release create <tag> --target main --latest --title "…" --notes "…"`.
 Not a pre-release: GitHub only shows the "Latest" badge on a full release.)

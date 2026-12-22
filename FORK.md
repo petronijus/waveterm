@@ -7,44 +7,16 @@ in [ROADMAP.md](https://github.com/wavetermdev/waveterm/blob/v0.14.5/ROADMAP.md)
 
 ## Branch model
 
-- `main` — mirrors `wavetermdev/waveterm`, never carries fork features (only `git merge --ff-only upstream/main`).
-- Topic branches — `feat/wave-theme`, `backport/ssh`, `feat/theme-picker`, etc. Each kept as a clean, rebaseable patch series.
-- `release` — integration branch (`main` + merged topic branches); this is what gets built and released.
-
-Staying current = rebase topic branches onto `main`, not merge.
-
-## Development workflow (per task)
-
-One branch per task, branched off `release`, merged back when the task is done:
-
-```sh
-# start a task
-git checkout release
-git pull            # if release is on the remote
-git checkout -b feat/<task>      # e.g. feat/tab-notifications
-
-# … work, committing as you go …
-
-# finish a task → fold it into the integration branch
-git checkout release
-git merge feat/<task>            # fast-forward if release didn't move
-git push origin release feat/<task>
-```
-
-- Build & release always from `release` (see [BUILDING.md](./BUILDING.md)).
-- Never commit on `main` — it only mirrors upstream. If you accidentally push fork
-  commits to `main`, reset it: `git push origin --force-with-lease <upstream-commit>:main`.
-- Keep each `feat/*` branch focused on one task so it stays a clean, rebaseable series.
-- Set your commit identity per machine before committing (this is a personal fork):
-  `git config user.email <your-personal-email>`.
+One branch, `main`: upstream plus all fork work. Everything is committed, built and released from it
+(see [BUILDING.md](./BUILDING.md)). Set your commit identity per machine before committing (this is
+a personal fork): `git config user.email <your-personal-email>`.
 
 ## Syncing with upstream
 
 ```sh
 git fetch upstream
-git checkout main && git merge --ff-only upstream/main && git push origin main
-# then rebase each topic branch and rebuild release
-git checkout feat/<task> && git rebase main
+git checkout main && git pull --ff-only
+git merge upstream/main && git push origin main
 ```
 
 ## Dependency security maintenance
