@@ -1,0 +1,29 @@
+[package]
+name = "wave-app"
+description = "The waveterm-next desktop application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "waveterm-next"
+path = "src/main.rs"
+
+[features]
+# Drive the running app from a script (`just ui`): clicks, keys, screenshots.
+# Only debug builds obey it, and only when GPUI_KIT_DRIVER asks.
+driver = ["gpui-kit/driver"]
+
+[dependencies]
+anyhow.workspace = true
+futures.workspace = true
+gpui-kit.workspace = true
+gpui-webview.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wave-term.workspace = true
+wry.workspace = true
+
+[lints]
+workspace = true

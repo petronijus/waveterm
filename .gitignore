@@ -1,0 +1,10 @@
+/target/
+/.claude/settings.local.json
+CLAUDE.local.md
+lefthook-local.yml
+.ruff_cache/
+__pycache__/
+.env
+.env.*
+*.p8
+*.pem
