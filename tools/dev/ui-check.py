@@ -64,7 +64,12 @@ class App:
         self.do("key enter")
 
     def shot(self, name: str) -> None:
-        self.do(f"screenshot {SHOTS / name}.png")
+        try:
+            self.do(f"screenshot {SHOTS / name}.png")
+        except AssertionError as error:
+            # GPUI draws into an image only on macOS so far.
+            if "not implemented for this platform" not in str(error):
+                raise
 
 
 def wait_for(what: str, condition) -> None:

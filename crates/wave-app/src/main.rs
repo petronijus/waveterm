@@ -89,13 +89,16 @@ fn menus() -> Vec<Menu> {
 /// GPUI's web views need X11 on Linux, or XWayland in a Wayland session.
 fn application() -> Application {
     #[cfg(target_os = "linux")]
-    return gpui_kit::platform::linux(gpui_kit::platform::WindowingModes::X11);
+    return gpui_kit::platform::linux(WindowingModes::X11);
     #[cfg(not(target_os = "linux"))]
     gpui_kit::application()
 }
 
 fn main() {
-    tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
     application().run(|cx| {
         gpui_kit::init(cx);
         Theme::change(ThemeMode::Dark, None, cx);
