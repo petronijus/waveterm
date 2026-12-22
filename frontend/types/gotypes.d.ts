@@ -33,8 +33,6 @@ declare global {
         "ai:azuredeployment"?: string;
         "ai:capabilities"?: string[];
         "ai:switchcompat"?: string[];
-        "waveai:cloud"?: boolean;
-        "waveai:premium"?: boolean;
     };
 
     // wconfig.AIModeConfigUpdate
@@ -1583,16 +1581,6 @@ declare global {
         "display:order"?: number;
     };
 
-    // uctypes.RateLimitInfo
-    type RateLimitInfo = {
-        req: number;
-        reqlimit: number;
-        preq: number;
-        preqlimit: number;
-        resetepoch: number;
-        unknown?: boolean;
-    };
-
     // wshrpc.RemoteInfo
     type RemoteInfo = {
         clientarch: string;
@@ -1683,7 +1671,6 @@ declare global {
         "ai:proxyurl"?: string;
         "ai:fontsize"?: number;
         "ai:fixedfontsize"?: number;
-        "waveai:showcloudmodes"?: boolean;
         "waveai:defaultmode"?: string;
         "term:*"?: boolean;
         "term:fontsize"?: number;

@@ -98,9 +98,6 @@
         "ai:fixedfontsize": {
           "type": "number"
         },
-        "waveai:showcloudmodes": {
-          "type": "boolean"
-        },
         "waveai:defaultmode": {
           "type": "string"
         },
