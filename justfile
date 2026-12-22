@@ -46,10 +46,18 @@ lint-docs:
 test:
     cargo test --locked --workspace --features driver
 
+# The backend crate against the real wavesrv, from a checkout of Wave where it was built (WAVE_REPO, ../waveterm by default)
+test-backend:
+    wavesrv="$(tools/dev/wavesrv-path.sh)"; WAVESRV="$wavesrv" cargo test --locked -p wave-backend --test wavesrv -- --ignored
+
+# Write the Rust side of Wave's RPC from the Go types of that checkout
+gen-rpc:
+    tools/dev/gen-rpc.sh
+
 # ── full gate ────────────────────────────────────────────────────────────
 
-# Everything: the fast lane, the running app, the optimised build
-ci: check test-ui build && prune-release
+# Everything: the fast lane, the backend, the running app, the optimised build
+ci: check test-backend test-ui build && prune-release
 
 # Drive the app in a hidden window: typing, splits, focus, closing
 test-ui:

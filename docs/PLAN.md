@@ -21,21 +21,35 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 - [x] A terminal pane: Ghostty's emulator, a PTY, colours, selection, mouse, history, input methods
 - [x] Panes in rows and columns: split, close, resize by dragging, move the focus
 - [x] A browser pane beside them
-- [ ] Builds and passes `just ci` on Linux (`wave-term` type-checks for it from the Mac)
+- [x] Builds on Linux, and passes the unit, terminal and UI checks there (X11, virtual display)
+- [ ] Judged by hand on the Linux desktop: Hyprland through XWayland, scaling, input methods
 - [ ] Builds and passes `just ci` on Windows
 - [ ] Measured against Wave on the same machine: memory with ten terminals, key press to pixels, idle CPU, time to the first prompt
 - [ ] Decision: go on, or stop here
 
-First numbers (2026-12-22, MacBook, debug build, machine under load; Wave
-not measured beside it yet): 67 MB with one terminal, 74 MB with ten, 0 %
-CPU when idle, 96 MB after 200k lines of output. Without browser panes,
-whose WebKit processes come on top.
+Numbers of 2026-12-22, same MacBook, same steps, windows of the same size
+(Wave 0.14.6-pj.33 with terminals only; this app as a debug build, whose
+dependencies are optimised):
+
+| | Wave | waveterm-next |
+|---|---|---|
+| 1 terminal | 475 MB in 6 processes | 44 MB in 1 |
+| 10 terminals | 517 MB | 53 MB |
+| idle CPU, 10 terminals | 5.6 % | 0.0 % |
+| `seq 1 200000`, until the program ended | 0.43 s | 0.41 s |
+
+Not in them: the backend (`wavesrv`, about 35 MB) that this app will need
+too, browser panes with their WebKit processes, and the time from a key press
+to pixels, which is not measured yet.
 
 ### 2. On Wave's backend
 
-- [ ] Start `wavesrv`, authenticate, speak `wshrpc` over its websocket
-- [ ] Rust types for the RPC generated from the Go ones, as Wave does for TypeScript
-- [ ] A terminal pane over a block's controller instead of a local PTY (then SSH, WSL and durable sessions come with it)
+- [x] Start `wavesrv`, authenticate, speak `wshrpc` over its websocket, connect again after a loss (`wave-backend`)
+- [x] Rust types and commands for the RPC generated from the Go ones (`just gen-rpc`)
+- [x] A terminal session over a block's controller (`wave_backend::open_terminal`), tested against the real `wavesrv`
+- [ ] The app's terminal panes use it (then SSH, WSL and durable sessions come with it)
+- [ ] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit
+- [ ] In `wavesrv`: deleting the last block of a tab over RPC fails with a nil pointer (`DeleteBlockCommand`)
 - [ ] Workspaces, tabs and layouts read from and written to Wave's own store
 - [ ] Settings and themes from Wave's configuration files
 
@@ -57,4 +71,4 @@ whose WebKit processes come on top.
 | On Linux the web view needs X11, so the app runs on XWayland under Wayland | affects scaling and input methods on Hyprland; to be judged on the Linux machine. The alternative is a native Wayland app without browser panes |
 | Shortcuts while a web page has the keyboard | macOS delivers them through the menu; Linux and Windows still need a way |
 | `libghostty-vt` is before 1.0 and pinned to a git revision | its types stay inside `wave-term`'s `emulator.rs` |
-| `wavesrv` was written for one Electron client | unknown until phase 2 starts |
+| `wavesrv` was written for one Electron client | it serves a second kind of client without a change. Found so far: it may reorder input that is sent without waiting (`wave-backend` waits), and output is slow in bulk |

@@ -20,6 +20,7 @@ spans layers.
 | Changed | Lane |
 |---|---|
 | `crates/wave-term/**` | `just test` |
+| `crates/wave-backend/**` | `just test`, then `just test-backend` |
 | `crates/wave-app/**` | `just test`, then `just test-ui` |
 | anything before "done" | `just check` (the pre-push hook runs it too) |
 

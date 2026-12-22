@@ -41,11 +41,17 @@ with GPUI, keeps the panes in a layout tree, and puts the system's web view
 into browser panes. A pane nobody looks at gets one message at most and is
 not drawn.
 
+`wave-backend` starts Wave's own Go server (`wavesrv`), speaks its RPC with types
+generated from the Go ones, and offers a block's program as the same kind of
+terminal session. The app does not use it yet.
+
 ## Layout
 
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
+crates/wave-backend/ Wave's Go server: start it, talk to it, a block as a terminal (no UI)
 crates/wave-app/    the application: window, panes, terminal view, browser view
+tools/gen-rpc/      writes the Rust side of Wave's RPC from its Go types
 tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
 docs/               plan, development
 ```

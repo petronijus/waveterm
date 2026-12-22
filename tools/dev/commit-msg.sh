@@ -19,6 +19,6 @@ cat >&2 <<MSG
 commit-msg: "$subject"
 is not a Conventional Commit. Use  type(scope)!: summary
   types:  ${types//|/, }
-  scopes: term, app, dev, deps (optional)
+  scopes: term, backend, app, dev, deps (optional)
 MSG
 exit 1

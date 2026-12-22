@@ -11,7 +11,7 @@ system, and the pre-push hook runs the fast lane on every push.
 | System | State |
 |---|---|
 | macOS (Apple silicon) | builds; `just test-ui` passes (2026-12-22) |
-| Linux | not built yet |
+| Linux (x86-64) | builds; the tests, `just test-backend` and `just test-ui` pass on Ubuntu 26.04 in a virtual X11 display (2026-12-22) |
 | Windows | not built yet |
 
 ## Toolchain
@@ -36,12 +36,19 @@ xcodebuild -downloadComponent MetalToolchain
 
 ### Linux
 
-Arch names; the browser pane is WebKitGTK, and the app runs on X11 or
+The browser pane is WebKitGTK, and the app runs on X11 or
 XWayland because that web view needs it.
 
 ```sh
+# Arch
 sudo pacman -S rustup zig just lefthook gitleaks uv webkit2gtk-4.1 gtk3 libxkbcommon-x11 fontconfig
+# Ubuntu: the libraries only
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev
 ```
+
+Without a display the UI check runs in a virtual one:
+`xvfb-run -a -s "-screen 0 1600x1000x24" just test-ui`. It takes no screenshots
+on Linux, because GPUI cannot draw into an image there.
 
 ### Windows
 
@@ -65,16 +72,24 @@ just setup
 |---|---|---|
 | `just check` | formatting, clippy with warnings as errors, `just lint-docs`, `just test` | pre-push hook; Claude Code Stop hook |
 | `just test` | unit tests and `wave-term` against real programs on a real PTY | part of `just check` |
+| `just test-backend` | `wave-backend` against the real `wavesrv`: typing, output in order, a restart. Needs a checkout of Wave with a built backend (`WAVE_REPO`, `../waveterm` by default) or `WAVESRV` | part of `just ci` |
 | `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background | part of `just ci` |
 | `just ci` | all of the above and the optimised build | before a commit that is meant to be pushed |
 
 What the tests cover: PTY to screen and back (typing, Ctrl, Alt, resize,
 colours, wide characters, selection, history, titles, clipboard requests,
-synchronized output), the layout tree's geometry, what the address bar makes
+synchronized output), the RPC client against a scripted server, the layout tree's geometry, what the address bar makes
 of typed text, and in the running app typing, splits, focus, a page with a
 script, and closing. The PTY tests run almost only on macOS and Linux; on
 Windows there are two. Not covered: the look of the page itself, input
 methods, and shortcuts while a page has the keyboard.
+
+## The RPC types
+
+`crates/wave-backend/src/generated.rs` comes from the Go types in a checkout of
+Wave. `just gen-rpc` runs `tools/gen-rpc/main.go` inside that checkout with
+`go run -overlay`, so nothing there changes; it needs Go. Run it when the
+version of `wavesrv` that the app uses changes.
 
 ## Git hooks (lefthook)
 

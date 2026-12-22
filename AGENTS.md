@@ -20,6 +20,8 @@ adding a feature or a dependency.
   Windows. A platform-only part names what the others do instead.
 - `libghostty_vt` is named only in `wave-term`'s `emulator.rs` and
   `input.rs`; `wry` only in `wave-app`'s `browser.rs`.
+- Input to a block goes one message at a time, each after the answer to the
+  last: `wavesrv` may reorder messages that are on their way together.
 - Web pages are untrusted. What a page sends over IPC may move the focus and
   nothing else.
 - `unsafe` needs a `SAFETY` comment (clippy enforces it). The one on
@@ -38,7 +40,9 @@ adding a feature or a dependency.
 | `just run` | run the app (debug build) |
 | `just check` | fast lane: formatting, clippy, docs check, tests |
 | `just test-ui` | drive the real app in the background: typing, splits, focus, a web page; screenshots in `target/ui/` <!-- docs-check: ignore --> |
-| `just ci` | full gate: `just check`, `just test-ui`, the optimised build |
+| `just test-backend` | `wave-backend` against the real `wavesrv` from a checkout of Wave |
+| `just gen-rpc` | write the RPC types again after Wave's Go types changed |
+| `just ci` | full gate: `just check`, `just test-backend`, `just test-ui`, the optimised build |
 | `just fmt` | format everything (`tools/dev/format.sh`) |
 
 There is no hosted CI. `just ci` is the CI, run on each of the three systems.
@@ -49,18 +53,21 @@ run.
 
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
+crates/wave-backend/ Wave's Go server: start it, talk to it, a block as a terminal (no UI)
+  src/generated.rs  the RPC, written by `just gen-rpc`; never edited by hand
 crates/wave-app/    the application
   src/layout.rs     the tree of panes and its geometry (no UI)
   src/workspace.rs  the window: panes, focus, dragging
   src/terminal.rs   draws a screen, sends keys and mouse
   src/browser.rs    address bar and the system's web view
+tools/gen-rpc/      the generator (Go; runs inside a checkout of Wave)
 tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
 ```
 
 ## Conventions
 
 - Conventional Commits (`type(scope): summary`, ≤ 72 characters), enforced by
-  the commit-msg hook. Scopes: term, app, dev, deps.
+  the commit-msg hook. Scopes: term, backend, app, dev, deps.
 - Comments say why, not what.
 - `gpui-kit`, `gpui-webview` and `wry` move together: `gpui-webview` takes
   `wry`'s types, so the two versions must match.
