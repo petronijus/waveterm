@@ -225,6 +225,13 @@ govulncheck are clean. Things that are not obvious from `package.json`:
   every block and resize every terminal for a purely visual repair. The smoke suite guards it
   with a check that has to run before any tab switch, since backgrounding a tab enables
   throttling on its own and would mask the bug.
+  **Round 4** came from profiling the running app. Round 2 stepped only the tab-bar spinner,
+  but the block header shows the same working badge, and one smooth spinner is enough to
+  composite the whole window at the display's refresh rate: with a working agent session on
+  screen the GPU process sat at 25 % of a core and dropped to 10 % once every spinner stepped.
+  The process viewer sampled every process on the machine each second, even in a background
+  tab, and spent two thirds of that on per-pid checks whose result it threw away. It now lists
+  bare pids, samples only when a view asks for data, and stops asking while hidden.
 - **Idle tabs give their memory back** — every cached tab is a whole renderer: measured on a
   sandboxed build, a tab with a single terminal costs ~235 MB (93 MB of it JS heap), while each
   extra terminal adds ~3 MB and a full 2000-line scrollback ~3 MB. The cache only shrank when it

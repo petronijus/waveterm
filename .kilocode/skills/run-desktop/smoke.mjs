@@ -19,6 +19,8 @@
 //   3. osc8-link     — an OSC 8 hyperlink opens through Wave's own openLink on modifier-click
 //                      (and stays put on a bare click); hover reports the real target
 //   4. badge         — a running command gets its backend-driven spinner badge in the tab bar
+//      spinner-stepped — every spinner on screen animates in steps; a smooth one would keep the
+//                      compositor drawing the whole window at the display's refresh rate
 //   5. throttle      — a tab flooding terminal output stops burning CPU once its tab
 //                      goes to the background (macOS only; needs `top`)
 //   6. webview-throttle — a webview guest process stops its rAF loop once its tab goes
@@ -747,6 +749,23 @@ try {
         return false;
     })();
     report("badge", badge, badge ? "spinner badge visible in tab bar" : "no spinner badge within 15s");
+
+    // One smoothly rotating spinner is enough to make Chromium composite the whole window on
+    // every vsync. The working badge shows up in the block header as well as in the tab bar.
+    if (badge) {
+        const timings = await page.evaluate(() =>
+            [...document.querySelectorAll(".fa-spin")].map((e) => ({
+                inBlock: e.closest("[data-blockid]") != null,
+                timing: getComputedStyle(e).animationTimingFunction,
+            }))
+        );
+        const smooth = timings.filter((t) => !t.timing.startsWith("steps("));
+        report(
+            "spinner-stepped",
+            smooth.length === 0 && timings.some((t) => t.inBlock),
+            `${timings.length} spinner(s), ${timings.filter((t) => t.inBlock).length} in blocks, ${smooth.length} smooth`
+        );
+    }
 
     // webview guest setup (current tab, still visible): open a web block and point its
     // webview at a self-contained rAF counter page, so step 4 can verify the guest

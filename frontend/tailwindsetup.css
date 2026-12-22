@@ -126,10 +126,12 @@ svg [aria-label="tip"] g path {
     }
 }
 
-/* The tab-bar working badge can spin for hours (a long-running agent session keeps its
-   block in state=working), and fa-spin's continuous rotation forces a compositor frame
-   every vsync — measured as the main feeder of a ~20% GPU-process load. steps(12) keeps
-   the spinner readable at 12px while cutting repaints from 60/s to 6/s. */
-.tab-badges .fa-spin {
+/* A spinner can stay up for hours (the working badge of a long-running agent session, a
+   connection that keeps retrying), and fa-spin's continuous rotation makes Chromium
+   composite the whole window every vsync, 120 times a second on a ProMotion display.
+   steps(12) is 6 repaints a second instead (GPU process measured at 10% of a core, down
+   from 25%). It has to cover every spinner: a single smooth one on screen keeps the
+   compositor running. html raises the specificity over Font Awesome's own rule. */
+html .fa-spin {
     animation-timing-function: steps(12, end);
 }
