@@ -27,6 +27,8 @@
 //                      to the background (guests don't inherit the embedder's throttling)
 //   7. undo-close-tab — a closed tab is restorable from the tab trash (Cmd+Shift+T), back
 //                      at the index it was closed from
+//      tab-menu       — right-clicking a tab opens one menu and its Duplicate Tab works, even
+//                      with a URL in the clipboard
 //      tab-evict-guard — dropping cached tabs (Clear Tab Cache, the same path idle and
 //                      over-capacity eviction take) frees a clean background tab but keeps one
 //                      holding an unsaved editor buffer, with the edit intact
@@ -1009,6 +1011,46 @@ try {
             if (restored) {
                 await closeTabById(tmpId);
                 await until(async () => !(await tabIds()).includes(tmpId));
+            }
+        }
+
+        // tab-menu: a right-click on a tab must request exactly one native menu. A second one
+        // (the app-level menu, which shows up when the clipboard holds a URL) wipes the click
+        // handlers of the first, and its items silently do nothing. The native menu cannot be
+        // clicked from here, so popup is intercepted and the item's click is invoked instead.
+        {
+            // The main process sends menu clicks to the active tab, and the check above left
+            // another one in front.
+            await page.evaluate(() => window.api.setActiveTab(window.globalStore.get(window.globalAtoms.staticTabId)));
+            await sleep(2000);
+            const beforeDup = await tabIds();
+            await page.evaluate(() => {
+                navigator.clipboard.readText = async () => "https://example.com/smoke";
+            });
+            await app.evaluate(({ Menu }) => {
+                globalThis.__smokeMenus = [];
+                globalThis.__smokePopup = Menu.prototype.popup;
+                Menu.prototype.popup = function () {
+                    globalThis.__smokeMenus.push(this);
+                };
+            });
+            await page.locator(".tab-bar [data-tab-id]").first().click({ button: "right" });
+            await sleep(1000);
+            const menuCount = await app.evaluate(({ Menu }) => {
+                Menu.prototype.popup = globalThis.__smokePopup;
+                const items = globalThis.__smokeMenus.flatMap((m) => m.items);
+                items.find((i) => i.label === "Duplicate Tab")?.click();
+                return globalThis.__smokeMenus.length;
+            });
+            await page.evaluate(() => {
+                delete navigator.clipboard.readText;
+            });
+            const duplicated = await until(async () => (await tabIds()).length === beforeDup.length + 1);
+            report("tab-menu", menuCount === 1 && duplicated, `menus=${menuCount} duplicated=${duplicated}`);
+            const dupId = (await tabIds()).find((id) => !beforeDup.includes(id));
+            if (dupId != null) {
+                await closeTabById(dupId);
+                await until(async () => !(await tabIds()).includes(dupId));
             }
         }
 

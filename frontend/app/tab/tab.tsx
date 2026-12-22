@@ -283,6 +283,10 @@ const TabInner = forwardRef<HTMLDivElement, TabProps>((props, ref) => {
     const handleContextMenu = useCallback(
         (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
             e.preventDefault();
+            // Has to happen before the await: otherwise the event reaches the app-level handler,
+            // whose own menu (shown when there is something to paste or a URL in the clipboard)
+            // replaces this one's click handlers and every item here silently does nothing.
+            e.stopPropagation();
             fireAndForget(async () => {
                 const menu = await buildTabContextMenu(id, renameRef, onClose, env);
                 env.showContextMenu(menu, e);
