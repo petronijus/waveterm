@@ -225,7 +225,7 @@ govulncheck are clean. Things that are not obvious from `package.json`:
   every block and resize every terminal for a purely visual repair. The smoke suite guards it
   with a check that has to run before any tab switch, since backgrounding a tab enables
   throttling on its own and would mask the bug.
-  **Round 4** came from profiling the running app. Round 2 stepped only the tab-bar spinner,
+  **Round 4 (pj.34)** came from profiling the running app. Round 2 stepped only the tab-bar spinner,
   but the block header shows the same working badge, and one smooth spinner is enough to
   composite the whole window at the display's refresh rate: with a working agent session on
   screen the GPU process sat at 25 % of a core and dropped to 10 % once every spinner stepped.
@@ -409,6 +409,15 @@ govulncheck are clean. Things that are not obvious from `package.json`:
   configured) and added GPT-6 models. Known issue: that screen's _Configure AI Modes_ button does
   nothing in the builder window, because `openWaveAIConfig` creates a block and the builder has
   no active tab.
+- **Tab context menu fix** (pj.34) — with a web address in the clipboard, _Duplicate Tab_ and every
+  other item in a tab's menu could silently do nothing. The tab's handler awaited a clipboard check
+  before stopping propagation, so the tab bar opened a second menu, and `ContextMenuModel` keeps one
+  handler map: the second request cleared the first menu's handlers. Propagation now stops before
+  the await; the `tab-menu` smoke check guards it.
+- **Windows pj.33 shipped a stale interface** — the frontend build ran out of memory on the build VM,
+  the script carried on and packaged an older `dist/frontend`. pj.34 replaces it. A package's version,
+  size and exit code do not reveal this, so compare the packed frontend with a known good build
+  before uploading.
 - **Ported upstream PRs** — merged from `wavetermdev/waveterm` pull requests that are open but
   unmerged upstream. See
   [Ported upstream PRs](#ported-upstream-prs).

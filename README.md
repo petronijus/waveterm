@@ -146,8 +146,11 @@ Wave's own architecture and built to work **locally and over SSH** alike.
   so nothing depends on a live background renderer anymore. Webview guests — which Electron
   cannot throttle at all natively — get an injected polyfill that parks `requestAnimationFrame`
   and clamps timers while their tab is hidden (measured 120 rAF/s → 0), with audible pages
-  exempt so background music keeps playing; git status polling, sysinfo plot rebuilds, and the
-  tab-bar spinner's repaint rate are similarly gated.
+  exempt so background music keeps playing; git status polling and sysinfo plot rebuilds pause
+  there too, and so does the process viewer.
+- **A working agent no longer keeps the GPU busy** — one smooth spinner is enough to redraw the whole
+  window at the display's full refresh rate, for as long as an agent session runs. Every spinner now
+  animates in steps: in our test the GPU process dropped from about 25% to 10% of a core.
 - **Tabs are less than half the memory** — every tab is its own renderer, and each one used to
   load the code editor, the markdown/syntax-highlighting stack and Excalidraw up front. They now
   load on first use, so a tab with a terminal costs ~104 MB instead of ~239 MB. A background tab
