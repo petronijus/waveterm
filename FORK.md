@@ -49,8 +49,8 @@ git checkout feat/<task> && git rebase main
 ## Dependency security maintenance
 
 When upstream stalls, the fork clears advisories itself (`npm audit`, and `govulncheck ./...`
-from `golang.org/x/vuln/cmd/govulncheck`). Since pj.31 `npm audit --omit=dev` and govulncheck
-are clean. Things that are not obvious from `package.json`:
+from `golang.org/x/vuln/cmd/govulncheck`). As of 2026-12-22 `npm audit --omit=dev` and
+govulncheck are clean. Things that are not obvious from `package.json`:
 
 - **`overrides`** exist only because the newest release of the parent still pins a vulnerable
   version. Drop an entry once its parent ships the fix (an upstream merge that bumps the parent
@@ -59,16 +59,27 @@ are clean. Things that are not obvious from `package.json`:
   - `katex`, `lodash-es` (via mermaid, chevrotain, `@streamdown/math`)
   - `glob`, `minimatch` (electron-builder, remark/eslint-mdx tooling)
   - `monaco-editor` → `dompurify`
+  - `semver` (`electron-updater` and `app-builder-lib` hold it at `~7.7.x`)
+  - `parse5` 7 → 8 (docs `cheerio`), `css-what` (docs `css-select`, `svgo`)
   - docs only: `serialize-javascript`, `tinypool`, `websocket-driver`, `sockjs` → `uuid`,
     `@waveterm/docusaurus-og` → `satori`, `sharp`
+- **Do not run a bare `npm audit fix`**: it "fixes" `electron-updater` by downgrading it to an
+  older release outside the advisory's range, and the fork's auto-update depends on the current
+  one. Use an override plus `npm update <package>` (an override alone does not move a version the
+  lockfile already holds).
+- **Go standard library advisories** are cleared by the `go` line in `go.mod` and
+  `tsunami/go.mod`; keep the two equal. Go downloads that toolchain by itself.
 - **`ai` and `@ai-sdk/react` are pinned exactly** (5.0.222 / 2.0.224): later 5.x / 2.x pull in
   `undici` 5.x through `@ai-sdk/provider-utils`, and undici 5 has high advisories with no fix.
 - **`monaco-editor` stays on 0.55**: 0.58 changed its `exports` map and `monaco-yaml` (through
   `monaco-worker-manager`) can no longer resolve its worker import.
 - **Do not override `tar` to 8**: tar 8 dropped `tar.extract()` as an input-less stream, which
   node-gyp uses for the Electron headers, so `electron-builder install-app-deps` fails (macOS
-  shows it; Linux had nothing to rebuild). The one remaining `npm audit` finding is that tar,
-  build tooling only.
+  shows it; Linux had nothing to rebuild).
+- **Remaining `npm audit` findings are build tooling only**: that `tar`, and `plist` 3 under
+  `electron-builder` (recursion in the binary plist parser, which only ever reads our own
+  files). `plist` 5+ is ESM-only and sits in the macOS signing path, so it waits for
+  electron-builder to move.
 
 ## Done
 
