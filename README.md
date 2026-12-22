@@ -124,8 +124,11 @@ Wave's own architecture and built to work **locally and over SSH** alike.
 
 - **Current Electron** — the fork runs on Electron 44 (Chromium 152 / Node 24); upstream is still on
   Electron 41, which went end-of-life in August 2026. Requires macOS 13 (Ventura) or newer.
-- **Ports of stalled upstream PRs** — upstream's `main` has not moved since July 2026 while ~40
-  community pull requests sit open, so the fork cherry-picks the useful ones: SSH agent
+- **Current with upstream** — merged up to Wave `0.14.6-beta.5` (December 2026), with Go and npm
+  runtime dependencies clear of known advisories. Since that upstream release Wave AI is
+  bring-your-own-key only.
+- **Ports of stalled upstream PRs** — dozens of community pull requests sit open upstream, so the
+  fork cherry-picks the useful ones: SSH agent
   forwarding, configurable keybindings (`keybindings.json`), tmux auto-attach on remote blocks,
   an Excalidraw widget, file/document bookmarks in the preview, restore-all-windows, working OSC 8
   hyperlinks, PowerShell environment names such as `ProgramFiles(x86)`, and a fix for `Ctrl+[`

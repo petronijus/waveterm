@@ -404,13 +404,18 @@ govulncheck are clean. Things that are not obvious from `package.json`:
   Both notification call sites now log the `failed` event so that case is visible in
   `waveapp.log`. The Playwright driver behind the smoke suite needed `playwright-core`
   1.63 to launch Chromium 152 (1.61 hung after the DevTools handshake).
+- **Upstream 0.14.6 merge** (pj.33, 2026-12-22) — the 41 commits up to `0.14.6-beta.5`. Upstream
+  removed the hosted Wave AI provider (BYOK only, with a setup screen when no mode is
+  configured) and added GPT-6 models. Known issue: that screen's _Configure AI Modes_ button does
+  nothing in the builder window, because `openWaveAIConfig` creates a block and the builder has
+  no active tab.
 - **Ported upstream PRs** — merged from `wavetermdev/waveterm` pull requests that are open but
-  unmerged upstream (upstream's last merge to `main` was 2026-07-29). See
+  unmerged upstream. See
   [Ported upstream PRs](#ported-upstream-prs).
 
 ## Ported upstream PRs
 
-Upstream had gone quiet — `main` did not move from 2026-07-29 until October, while ~40 community
+Upstream had gone quiet — `main` did not move from 2026-07-29 until October 2026, while ~40 community
 PRs sat open. These were cherry-picked into `release` (2026-08-28). Each keeps its original author; a fork-side
 deviation is noted where the patch had to change.
 
