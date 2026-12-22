@@ -2,7 +2,8 @@
 
 Status and plans for this personal fork of [Wave Terminal](https://github.com/wavetermdev/waveterm).
 See [README](./README.md) for what the fork is and how to build it; upstream's own roadmap lives
-in [ROADMAP.md](./ROADMAP.md).
+in [ROADMAP.md](https://github.com/wavetermdev/waveterm/blob/v0.14.5/ROADMAP.md)
+(removed upstream in 0.14.6).
 
 ## Branch model
 
