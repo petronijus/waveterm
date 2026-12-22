@@ -10,7 +10,7 @@ mod session;
 pub use emulator::SelectionKind;
 pub use input::{KeyInput, Modifiers, MouseAction, MouseButton, MouseInput};
 pub use screen::{Cursor, CursorShape, Rgb, Row, Run, Screen, Style, UnderlineStyle};
-pub use session::{Notify, Session, SpawnError, SpawnOptions};
+pub use session::{Feed, Link, Notify, Session, SpawnError, SpawnOptions};
 
 /// The grid, and one cell's size in the pixels programs are told about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
