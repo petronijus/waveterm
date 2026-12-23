@@ -18,7 +18,7 @@ import (
 const (
 	// SecretName_WebDAVPassword is the secret-store key holding the Nextcloud
 	// app-password — kept out of settings.json so it is never written in plaintext.
-	SecretName_WebDAVPassword = "sync:webdavpassword"
+	SecretName_WebDAVPassword = "sync_webdavpassword"
 
 	DefaultSyncFolder     = "waveterm-sync"
 	DefaultSyncIntervalMs = 60000

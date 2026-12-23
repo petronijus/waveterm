@@ -430,7 +430,7 @@ export const GeneralSettingsView = memo(({ model }: { model: WaveConfigViewModel
                         <>
                             <p className="text-xs text-muted-foreground ml-0.5">
                                 Talk to a WebDAV server (e.g. Nextcloud) directly over HTTPS — no desktop client
-                                required. Set the app-password in Secrets as <code>sync:webdavpassword</code>.
+                                required. Set the app-password in Secrets as <code>sync_webdavpassword</code>.
                             </p>
                             <TextRow
                                 label="WebDAV URL"
