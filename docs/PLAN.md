@@ -13,6 +13,7 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 | 2026-12-22 | `portable-pty` for the PTY | ConPTY on Windows behind the same interface; Kanso-term's own PTY code is Unix only |
 | 2026-12-22 | The system's web view (`wry`) for browser panes | bundling Chromium is what this project leaves behind |
 | 2026-12-22 | Keep Wave's Go backend (`wavesrv`, `wsh`) and replace only Electron and React | about 96k lines that already do SSH, WSL, remote files, durable sessions and settings, behind some 150 RPC commands |
+| 2026-12-23 | Test on macOS; Windows waits | the Mac is where the app is used. Windows code stays, checked by `just check-windows` only, and there is no release for Windows until somebody has run it there |
 
 ## Phases
 
@@ -23,7 +24,7 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 - [x] A browser pane beside them
 - [x] Builds on Linux, and passes the unit, terminal and UI checks there (X11, virtual display)
 - [ ] Judged by hand on the Linux desktop: Hyprland through XWayland, scaling, input methods
-- [ ] Builds and passes `just ci` on Windows
+- [ ] Later: builds and passes `just ci` on Windows
 - [x] Measured against Wave on the same machine: memory with ten terminals, idle CPU, time to the first prompt
 - [ ] The same for the time from a key press to pixels
 - [x] Decision: go on (2026-12-22), and to feature parity with the fork of Wave
@@ -70,7 +71,7 @@ to pixels, which is not measured yet.
 - [x] The app's panes are blocks of `wavesrv`, and the next start brings them back: programs start again, their output stays
 - [x] Terminals on other computers: choosing a connection, its state, SSH's questions, WSL, durable sessions (see [parity](parity/connections.md))
 - [x] `wavesrv` ends by itself: say so and start it again
-- [ ] WSL and Git Bash tried on a real Windows computer
+- [ ] Later: WSL and Git Bash tried on a real Windows computer
 - [x] In `wavesrv`: the question about a missing file of known hosts carries the address of the host instead of the name of the connection (`createMissingKnownHostsVerifier` in `pkg/remote/sshclient.go`), so Wave never shows it. This app does
 - [x] In `wavesrv`: a connection without wsh counts as degraded for a moment after each key, because its output is not activity for `connmonitor.go`
 - [x] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit
@@ -97,7 +98,7 @@ to pixels, which is not measured yet.
 
 - [x] Installers and updates: scripts for three systems, a signature on every update; proven on macOS (`docs/release.md`)
 - [x] The same proven on Linux: deb, AppImage and tar.gz on a clean Ubuntu 26.04, rpm on a clean Fedora 44, each with a terminal, `wsh` and a web page (arm64, virtual display). The pacman package is only built
-- [ ] The same proven on Windows
+- [ ] Later: the same proven on Windows
 - [ ] The key for updates, and a first signed and notarized release
 
 ## Risks
