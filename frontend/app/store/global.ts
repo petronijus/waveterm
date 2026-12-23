@@ -287,6 +287,30 @@ function getSingleOrefAtomCache(oref: string): Map<string, Atom<any>> {
     return orefCache;
 }
 
+// this function should be kept up to date with CanUseWsh in pkg/remote/conncontroller/conncontroller.go
+function getConnCanUseWshAtom(connName: string): Atom<boolean> {
+    const connCache = getSingleConnAtomCache(connName);
+    const canUseWshAtomName = "#canusewsh";
+    let canUseWshAtom = connCache.get(canUseWshAtomName);
+    if (canUseWshAtom != null) {
+        return canUseWshAtom;
+    }
+    canUseWshAtom = atom((get) => {
+        const connStatus = get(getConnStatusAtom(connName));
+        if (connStatus?.connected) {
+            return connStatus.wshenabled;
+        }
+        const connSetting = get(getConnConfigKeyAtom(connName, "conn:wshenabled"));
+        if (connSetting != null) {
+            return connSetting;
+        }
+        // the default is true and always sent, the backend leaves the key out when it is false
+        return get(getSettingsKeyAtom("conn:wshenabled")) ?? false;
+    });
+    connCache.set(canUseWshAtomName, canUseWshAtom);
+    return canUseWshAtom;
+}
+
 // this function should be kept up to date with IsBlockTermDurable in pkg/jobcontroller/jobcontroller.go
 // Note: null/false both map to false in the Go code, but this returns a special null value
 // to indicate when the block is not even eligible to be durable
@@ -318,6 +342,11 @@ function getBlockTermDurableAtom(blockId: string): Atom<null | boolean> {
         // 2. Check if connection is local or WSL (not eligible for durability)
         const connName = block.meta?.connection ?? "";
         if (isLocalConnName(connName) || isWslConnName(connName)) {
+            return null;
+        }
+
+        // 2.5. Durable shells need wsh, without it the backend starts a standard shell
+        if (!get(getConnCanUseWshAtom(connName))) {
             return null;
         }
 

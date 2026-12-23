@@ -682,30 +682,10 @@ func createUnknownKeyVerifier(ctx context.Context, knownHostsFile string, hostna
 			"**Would you like to continue connecting?** If so, the key will be permanently "+
 			"added to the file %s "+
 			"to protect from future man-in-the-middle attacks.", hostname, remote, key.Type(), base64Key, knownHostsFile)
-	request := &userinput.UserInputRequest{
-		ResponseType: "confirm",
-		QueryText:    queryText,
-		Markdown:     true,
-		Title:        "Known Hosts Key Missing",
-	}
-	if connData := genconn.GetConnData(ctx); connData != nil {
-		request.ConnName = connData.GetConnName()
-	}
-	return func() (*userinput.UserInputResponse, error) {
-		ctx, cancelFn := context.WithTimeout(ctx, 60*time.Second)
-		defer cancelFn()
-		resp, err := userinput.GetUserInput(ctx, request)
-		if err != nil {
-			return nil, err
-		}
-		if !resp.Confirm {
-			return nil, fmt.Errorf("user selected no")
-		}
-		return resp, nil
-	}
+	return createHostKeyVerifier(ctx, "Known Hosts Key Missing", queryText)
 }
 
-func createMissingKnownHostsVerifier(knownHostsFile string, hostname string, remote string, key ssh.PublicKey) func() (*userinput.UserInputResponse, error) {
+func createMissingKnownHostsVerifier(ctx context.Context, knownHostsFile string, hostname string, remote string, key ssh.PublicKey) func() (*userinput.UserInputResponse, error) {
 	base64Key := base64.StdEncoding.EncodeToString(key.Marshal())
 	queryText := fmt.Sprintf(
 		"The authenticity of host '%s (%s)' can't be established "+
@@ -716,15 +696,23 @@ func createMissingKnownHostsVerifier(knownHostsFile string, hostname string, rem
 			"- %s will be created  \n"+
 			"- the key will be added to %s\n\n"+
 			"This will protect from future man-in-the-middle attacks.", hostname, remote, key.Type(), base64Key, knownHostsFile, knownHostsFile)
+	return createHostKeyVerifier(ctx, "Known Hosts File Missing", queryText)
+}
+
+// ctx must be the one of the connection: the frontend finds the blocks to ask in by the connection's
+// name (the address of the host is not enough), and a canceled connect must take its question back
+func createHostKeyVerifier(ctx context.Context, title string, queryText string) func() (*userinput.UserInputResponse, error) {
 	request := &userinput.UserInputRequest{
 		ResponseType: "confirm",
 		QueryText:    queryText,
 		Markdown:     true,
-		Title:        "Known Hosts File Missing",
-		ConnName:     remote,
+		Title:        title,
+	}
+	if connData := genconn.GetConnData(ctx); connData != nil {
+		request.ConnName = connData.GetConnName()
 	}
 	return func() (*userinput.UserInputResponse, error) {
-		ctx, cancelFn := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancelFn := context.WithTimeout(ctx, 60*time.Second)
 		defer cancelFn()
 		resp, err := userinput.GetUserInput(ctx, request)
 		if err != nil {
@@ -856,7 +844,7 @@ func createHostKeyCallback(ctx context.Context, sshKeywords *wconfig.ConnKeyword
 			if err != nil {
 				for _, filename := range unreadableFiles {
 					newLine := xknownhosts.Line([]string{xknownhosts.Normalize(hostname)}, key)
-					getUserVerification := createMissingKnownHostsVerifier(filename, hostname, remote.String(), key)
+					getUserVerification := createMissingKnownHostsVerifier(ctx, filename, hostname, remote.String(), key)
 					err = writeToKnownHosts(filename, newLine, getUserVerification)
 					if err == nil {
 						knownHostsFiles = []string{filename}

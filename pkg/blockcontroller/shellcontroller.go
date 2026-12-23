@@ -488,6 +488,7 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 			if err != nil {
 				conn.SetWshError(err)
 				conn.WshEnabled.Store(false)
+				conn.FireConnChangeEvent()
 				blocklogger.Infof(logCtx, "[conndebug] error starting remote shell proc with wsh: %v\n", err)
 				blocklogger.Infof(logCtx, "[conndebug] attempting install without wsh\n")
 				shellProc, err = shellexec.StartRemoteShellProcNoWsh(ctx, rc.TermSize, cmdStr, cmdOpts, conn)

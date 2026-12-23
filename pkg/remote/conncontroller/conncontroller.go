@@ -1890,16 +1890,40 @@ func WithLockRtn[T any](conn *SSHConn, fn func() T) T {
 	return fn()
 }
 
+func isWshEnabledInConfig(config wconfig.FullConfigType, connSettings wconfig.ConnKeywords) bool {
+	if connSettings.ConnWshEnabled != nil {
+		return *connSettings.ConnWshEnabled
+	}
+	return config.Settings.ConnWshEnabled
+}
+
+// CanUseWsh tells whether the shells of a remote connection can rely on wsh. Only a live connection knows
+// for sure; before that (and between two connects) the config decides, which is also where the user's
+// refusal to install wsh is stored.
+func CanUseWsh(connName string) bool {
+	opts, err := remote.ParseOpts(connName)
+	if err != nil {
+		return false
+	}
+	config := wconfig.GetWatcher().GetFullConfig()
+	conn := MaybeGetConn(opts)
+	if conn == nil {
+		return isWshEnabledInConfig(config, config.Connections[connName])
+	}
+	if conn.GetStatus() == Status_Connected {
+		return conn.WshEnabled.Load()
+	}
+	connSettings, _ := conn.getConnectionConfig()
+	return isWshEnabledInConfig(config, connSettings)
+}
+
 // returns (enable-wsh, ask-before-install)
 func (conn *SSHConn) getConnWshSettings() (bool, bool) {
 	config := wconfig.GetWatcher().GetFullConfig()
-	enableWsh := config.Settings.ConnWshEnabled
 	askBeforeInstall := wconfig.DefaultBoolPtr(config.Settings.ConnAskBeforeWshInstall, true)
 	connSettings, ok := conn.getConnectionConfig()
+	enableWsh := isWshEnabledInConfig(config, connSettings)
 	if ok {
-		if connSettings.ConnWshEnabled != nil {
-			enableWsh = *connSettings.ConnWshEnabled
-		}
 		// if the connection object exists, and conn:askbeforewshinstall is not set, the user must have allowed it
 		// TODO: in v0.12+ this should be removed.  we'll explicitly write a "false" into the connection object on successful connection
 		if connSettings.ConnAskBeforeWshInstall == nil {

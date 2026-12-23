@@ -117,9 +117,10 @@ func (cm *ConnMonitor) SendKeepAlive() error {
 		defer func() {
 			panichandler.PanicHandler("conncontroller:SendKeepAlive", recover())
 		}()
-		defer cm.clearKeepAliveInFlight()
 		startTime := time.Now()
 		_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+		// cleared before the activity is recorded, an input in between must be able to send its own probe
+		cm.clearKeepAliveInFlight()
 		if err != nil {
 			// errors are only returned for network and I/O issues (likely disconnection). do not update last activity time
 			duration := time.Since(startTime).Milliseconds()
@@ -192,6 +193,11 @@ func (cm *ConnMonitor) keepAliveMonitor() {
 			cm.checkConnection()
 
 		case inputTime := <-cm.inputNotifyCh:
+			// the output of a shell without wsh is not seen here, so silence after an input proves
+			// nothing by itself: only a probe that stays unanswered makes the connection degraded
+			if cm.LastActivityTime.Load() < inputTime {
+				cm.SendKeepAlive()
+			}
 			select {
 			case <-time.After(1 * time.Second):
 				if cm.LastActivityTime.Load() >= inputTime {
