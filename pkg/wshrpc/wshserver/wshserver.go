@@ -566,10 +566,14 @@ func (ws *WshServer) DeleteBlockCommand(ctx context.Context, data wshrpc.Command
 	if err != nil {
 		return fmt.Errorf("error deleting block: %w", err)
 	}
-	wcore.QueueLayoutActionForTab(ctx, tabId, waveobj.LayoutActionData{
+	err = wcore.QueueLayoutActionForTab(ctx, tabId, waveobj.LayoutActionData{
 		ActionType: wcore.LayoutActionDataType_Remove,
 		BlockId:    data.BlockId,
 	})
+	// the last block takes its tab with it, there is no layout to update then
+	if err != nil && !errors.Is(err, wstore.ErrNotFound) {
+		log.Printf("error updating layout after deleting block %s: %v\n", data.BlockId, err)
+	}
 	updates := waveobj.ContextGetUpdatesRtn(ctx)
 	wps.Broker.SendUpdateEvents(updates)
 	return nil

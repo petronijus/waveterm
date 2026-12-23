@@ -73,7 +73,7 @@ func GetNewTabLayout() PortableLayout {
 }
 
 func GetLayoutIdForTab(ctx context.Context, tabId string) (string, error) {
-	tabObj, err := wstore.DBGet[*waveobj.Tab](ctx, tabId)
+	tabObj, err := wstore.DBMustGet[*waveobj.Tab](ctx, tabId)
 	if err != nil {
 		return "", fmt.Errorf("unable to get layout id for given tab id %s: %w", tabId, err)
 	}
@@ -81,7 +81,7 @@ func GetLayoutIdForTab(ctx context.Context, tabId string) (string, error) {
 }
 
 func QueueLayoutAction(ctx context.Context, layoutStateId string, actions ...waveobj.LayoutActionData) error {
-	layoutStateObj, err := wstore.DBGet[*waveobj.LayoutState](ctx, layoutStateId)
+	layoutStateObj, err := wstore.DBMustGet[*waveobj.LayoutState](ctx, layoutStateId)
 	if err != nil {
 		return fmt.Errorf("unable to get layout state for given id %s: %w", layoutStateId, err)
 	}
