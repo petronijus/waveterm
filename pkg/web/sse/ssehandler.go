@@ -68,10 +68,13 @@ type SSEHandlerCh struct {
 	rc      *http.ResponseController
 	ctx     context.Context // the r.Context()
 	writeCh chan SSEMessage
+	closeCh chan struct{} // closed by Close(): the writer sends what is queued, then [DONE]
+	doneCh  chan struct{} // closed when the writer has stopped, for whatever reason
 
 	lock        sync.Mutex
 	closed      bool
 	initialized bool
+	writing     bool // the writer goroutine was started
 	err         error
 
 	wg              sync.WaitGroup
@@ -85,7 +88,9 @@ func MakeSSEHandlerCh(w http.ResponseWriter, ctx context.Context) *SSEHandlerCh 
 		w:       w,
 		rc:      http.NewResponseController(w),
 		ctx:     ctx,
-		writeCh: make(chan SSEMessage, 10), // Buffered to prevent blocking
+		writeCh: make(chan SSEMessage, 10),
+		closeCh: make(chan struct{}),
+		doneCh:  make(chan struct{}),
 	}
 }
 
@@ -124,6 +129,7 @@ func (h *SSEHandlerCh) SetupSSE() error {
 	}
 
 	// Start the writer goroutine
+	h.writing = true
 	h.wg.Add(1)
 	go h.writerLoop()
 
@@ -134,23 +140,26 @@ func (h *SSEHandlerCh) SetupSSE() error {
 func (h *SSEHandlerCh) writerLoop() {
 	defer h.wg.Done()
 	defer h.runOnCloseHandlers()
+	defer close(h.doneCh) // before the handlers, which may still try to write
 
 	keepaliveTicker := time.NewTicker(SSEKeepaliveInterval)
 	defer keepaliveTicker.Stop()
 
 	for {
 		select {
-		case msg, ok := <-h.writeCh:
-			if !ok {
-				// Channel closed, send [DONE] and exit
-				h.writeDirectly("[DONE]", SSEMsgData)
-				return
-			}
-
+		case msg := <-h.writeCh:
 			if err := h.writeMessage(msg); err != nil {
 				h.setError(err)
 				return
 			}
+
+		case <-h.closeCh:
+			if err := h.writeQueued(); err != nil {
+				h.setError(err)
+				return
+			}
+			h.writeDirectly("[DONE]", SSEMsgData)
+			return
 
 		case <-keepaliveTicker.C:
 			if err := h.writeDirectly("keepalive", SSEMsgComment); err != nil {
@@ -161,6 +170,20 @@ func (h *SSEHandlerCh) writerLoop() {
 		case <-h.ctx.Done():
 			h.setError(h.ctx.Err())
 			return
+		}
+	}
+}
+
+// writeQueued writes the messages that are still in the queue
+func (h *SSEHandlerCh) writeQueued() error {
+	for {
+		select {
+		case msg := <-h.writeCh:
+			if err := h.writeMessage(msg); err != nil {
+				return err
+			}
+		default:
+			return nil
 		}
 	}
 }
@@ -244,12 +267,16 @@ func (h *SSEHandlerCh) setError(err error) {
 	}
 }
 
-// queueMessage queues an SSEMessage to be written
-func (h *SSEHandlerCh) queueMessage(msg SSEMessage) error {
+func (h *SSEHandlerCh) getState() (closed bool, writing bool) {
 	h.lock.Lock()
-	closed := h.closed
-	h.lock.Unlock()
+	defer h.lock.Unlock()
+	return h.closed, h.writing
+}
 
+// queueMessage queues an SSEMessage to be written. When the queue is full it waits for the writer:
+// callers ignore the error, so a message refused here would be a hole in the model's answer.
+func (h *SSEHandlerCh) queueMessage(msg SSEMessage) error {
+	closed, writing := h.getState()
 	if closed {
 		return fmt.Errorf("SSE handler is closed")
 	}
@@ -258,13 +285,26 @@ func (h *SSEHandlerCh) queueMessage(msg SSEMessage) error {
 		return err
 	}
 
+	if !writing {
+		select {
+		case h.writeCh <- msg:
+			return nil
+		default:
+			return fmt.Errorf("write channel is full and SetupSSE was not called")
+		}
+	}
 	select {
 	case h.writeCh <- msg:
 		return nil
 	case <-h.ctx.Done():
 		return h.ctx.Err()
-	default:
-		return fmt.Errorf("write channel is full")
+	case <-h.closeCh:
+		return fmt.Errorf("SSE handler is closed")
+	case <-h.doneCh:
+		if err := h.Err(); err != nil {
+			return err
+		}
+		return fmt.Errorf("SSE writer has stopped")
 	}
 }
 
@@ -346,7 +386,7 @@ func (h *SSEHandlerCh) runOnCloseHandlers() {
 	}
 }
 
-// Close closes the write channel, sends [DONE], and cleans up resources
+// Close sends what is still queued and [DONE], and cleans up resources
 func (h *SSEHandlerCh) Close() {
 	h.lock.Lock()
 	if h.closed || !h.initialized {
@@ -355,8 +395,8 @@ func (h *SSEHandlerCh) Close() {
 	}
 	h.closed = true
 
-	// Close the write channel, which will trigger [DONE] in writerLoop
-	close(h.writeCh)
+	// writeCh stays open: a sender may be waiting on it, and sending on a closed channel panics
+	close(h.closeCh)
 	h.lock.Unlock()
 
 	// Wait for writer goroutine to finish (without holding the lock)
