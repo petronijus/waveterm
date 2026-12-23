@@ -99,7 +99,9 @@ to pixels, which is not measured yet.
 - [x] Installers and updates: scripts for three systems, a signature on every update; proven on macOS (`docs/release.md`)
 - [x] The same proven on Linux: deb, AppImage and tar.gz on a clean Ubuntu 26.04, rpm on a clean Fedora 44, each with a terminal, `wsh` and a web page (arm64, virtual display). The pacman package is only built
 - [ ] Later: the same proven on Windows
-- [ ] The key for updates, and a first signed and notarized release
+- [x] The key for updates, and a first signed and notarized release: 0.1.0, 2026-12-24, macOS on Apple silicon
+- [ ] Updates reach the installed app: it asks GitHub without an account, and gets a 404 while this repository is private
+- [ ] "What's New" shows the releases of this app; it still asks for those of the Wave fork
 
 ## Risks
 
