@@ -1627,7 +1627,7 @@ func doWFSAppend(ctx context.Context, oref waveobj.ORef, fileName string, data [
 	if err != nil {
 		return err
 	}
-	wps.Broker.Publish(wps.WaveEvent{
+	wps.Broker.PublishOutput(wps.WaveEvent{
 		Event: wps.Event_BlockFile,
 		Scopes: []string{
 			oref.String(),

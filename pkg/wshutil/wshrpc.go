@@ -41,9 +41,18 @@ type ServerImpl interface {
 	WshServerImpl()
 }
 
+// A ServerImpl can implement this to have requests handled in the order they arrive. Requests with the same
+// key wait for each other, an empty key means that the order does not matter.
+type RequestOrderer interface {
+	GetRequestOrderKey(command string, source string, data any) string
+}
+
 type AbstractRpcClient interface {
 	GetPeerInfo() string
+	// never blocks, returns false if the client cannot take the message now
 	SendRpcMessage(msg []byte, ingressLinkId baseds.LinkId, debugStr string) bool
+	// blocks until the client takes the message, returns false if doneCh closes or the client ends first
+	SendRpcMessageWait(msg []byte, ingressLinkId baseds.LinkId, doneCh <-chan struct{}) bool
 	RecvRpcMessage() ([]byte, bool) // blocking
 }
 
@@ -58,6 +67,7 @@ type WshRpc struct {
 	EventListener      *EventListener
 	ResponseHandlerMap map[string]*RpcResponseHandler // reqId => handler
 	StreamBroker       *streamclient.Broker
+	OrderedRunner      *orderedRunner
 	Debug              bool
 	DebugName          string
 	ServerDone         bool
@@ -106,6 +116,16 @@ func GetRpcResponseHandlerFromContext(ctx context.Context) *RpcResponseHandler {
 	return rtn.(*RpcResponseHandler)
 }
 
+// ReleaseRequestOrder lets the next request with the same order key start while the current one is still
+// being handled. For handlers that only have to begin in order, and then wait for something.
+func ReleaseRequestOrder(ctx context.Context) {
+	handler := GetRpcResponseHandlerFromContext(ctx)
+	if handler == nil || handler.releaseOrder == nil {
+		return
+	}
+	handler.releaseOrder()
+}
+
 func (w *WshRpc) GetPeerInfo() string {
 	return w.DebugName
 }
@@ -115,6 +135,15 @@ func (w *WshRpc) SendRpcMessage(msg []byte, ingressLinkId baseds.LinkId, debugSt
 	case w.InputCh <- baseds.RpcInputChType{MsgBytes: msg, IngressLinkId: ingressLinkId}:
 		return true
 	default:
+		return false
+	}
+}
+
+func (w *WshRpc) SendRpcMessageWait(msg []byte, ingressLinkId baseds.LinkId, doneCh <-chan struct{}) bool {
+	select {
+	case w.InputCh <- baseds.RpcInputChType{MsgBytes: msg, IngressLinkId: ingressLinkId}:
+		return true
+	case <-doneCh:
 		return false
 	}
 }
@@ -231,6 +260,7 @@ func MakeWshRpcWithChannels(inputCh chan baseds.RpcInputChType, outputCh chan []
 		EventListener:      MakeEventListener(),
 		ServerImpl:         serverImpl,
 		ResponseHandlerMap: make(map[string]*RpcResponseHandler),
+		OrderedRunner:      makeOrderedRunner(),
 	}
 	rtn.RpcContext.Store(&rpcCtx)
 	rtn.StreamBroker = streamclient.NewBroker(AdaptWshRpc(rtn))
@@ -276,9 +306,33 @@ func (w *WshRpc) cancelRequest(reqId string) {
 
 }
 
-func (w *WshRpc) handleRequest(req *RpcMessage, ingressLinkId baseds.LinkId) {
+func (w *WshRpc) getServerImpl() ServerImpl {
+	w.Lock.Lock()
+	defer w.Lock.Unlock()
+	return w.ServerImpl
+}
+
+func (w *WshRpc) startRequest(req *RpcMessage, ingressLinkId baseds.LinkId) {
+	handle := func(releaseOrder func()) {
+		defer func() {
+			panichandler.PanicHandler("handleRequest:goroutine", recover())
+		}()
+		w.handleRequest(req, ingressLinkId, releaseOrder)
+	}
+	orderKey := ""
+	if orderer, ok := w.getServerImpl().(RequestOrderer); ok {
+		orderKey = orderer.GetRequestOrderKey(req.Command, req.Source, req.Data)
+	}
+	if orderKey == "" {
+		go handle(nil)
+		return
+	}
+	w.OrderedRunner.run(orderKey, handle)
+}
+
+func (w *WshRpc) handleRequest(req *RpcMessage, ingressLinkId baseds.LinkId, releaseOrder func()) {
 	pprof.Do(context.Background(), pprof.Labels("rpc", req.Command), func(pprofCtx context.Context) {
-		w.handleRequestInternal(req, ingressLinkId, pprofCtx)
+		w.handleRequestInternal(req, ingressLinkId, releaseOrder, pprofCtx)
 	})
 }
 
@@ -324,7 +378,7 @@ func (w *WshRpc) handleStreamAck(req *RpcMessage) {
 	w.StreamBroker.RecvAck(ackPk)
 }
 
-func (w *WshRpc) handleRequestInternal(req *RpcMessage, ingressLinkId baseds.LinkId, pprofCtx context.Context) {
+func (w *WshRpc) handleRequestInternal(req *RpcMessage, ingressLinkId baseds.LinkId, releaseOrder func(), pprofCtx context.Context) {
 	if req.Command == wshrpc.Command_EventRecv {
 		w.handleEventRecv(req)
 		return
@@ -349,6 +403,7 @@ func (w *WshRpc) handleRequestInternal(req *RpcMessage, ingressLinkId baseds.Lin
 		canceled:        &atomic.Bool{},
 		contextCancelFn: &atomic.Pointer[context.CancelFunc]{},
 		rpcCtx:          w.GetRpcContext(),
+		releaseOrder:    releaseOrder,
 	}
 	respHandler.contextCancelFn.Store(&cancelFn)
 	respHandler.ctx = withRespHandler(ctx, respHandler)
@@ -374,7 +429,7 @@ func (w *WshRpc) handleRequestInternal(req *RpcMessage, ingressLinkId baseds.Lin
 			respHandler.Finalize()
 		}
 	}()
-	handlerFn := serverImplAdapter(w.ServerImpl)
+	handlerFn := serverImplAdapter(w.getServerImpl())
 	isAsync = !handlerFn(respHandler)
 }
 
@@ -430,13 +485,7 @@ outer:
 				continue
 			}
 
-			ingressLinkId := inputVal.IngressLinkId
-			go func() {
-				defer func() {
-					panichandler.PanicHandler("handleRequest:goroutine", recover())
-				}()
-				w.handleRequest(&msg, ingressLinkId)
-			}()
+			w.startRequest(&msg, inputVal.IngressLinkId)
 		} else {
 			w.sendRespWithBlockMessage(msg)
 			if !msg.Cont {
@@ -633,6 +682,7 @@ type RpcResponseHandler struct {
 	ingressLinkId   baseds.LinkId
 	canceled        *atomic.Bool // canceled by requestor
 	done            *atomic.Bool
+	releaseOrder    func() // nil if the request is not ordered
 }
 
 func (handler *RpcResponseHandler) Context() context.Context {

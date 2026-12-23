@@ -43,7 +43,11 @@ const (
 	Command_RouteUnannounce              = "routeunannounce"              // $control (for routing)
 	Command_Ping                         = "ping"                         // $control
 	Command_ControllerInput              = "controllerinput"
+	Command_ControllerAppendOutput       = "controllerappendoutput"
 	Command_EventRecv                    = "eventrecv"
+	Command_EventSub                     = "eventsub"
+	Command_EventUnsub                   = "eventunsub"
+	Command_EventUnsubAll                = "eventunsuball"
 	Command_Message                      = "message"
 	Command_StreamData                   = "streamdata"
 	Command_StreamDataAck                = "streamdataack"

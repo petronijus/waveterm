@@ -119,15 +119,27 @@ function waveEventUnsubscribe(...unsubscribes: WaveEventUnsubscribe[]) {
     }
 }
 
+// Changes of a block's file. The server only sends the events of blocks that have a subject here: a tab
+// that got the output of every other tab's terminals would have to parse all of it.
 function getFileSubject(zoneId: string, fileName: string): SubjectWithRef<WSFileEventData> {
     const subjectKey = zoneId + "|" + fileName;
     let subject = fileSubjects.get(subjectKey);
     if (subject == null) {
         subject = new Subject<any>() as any;
         subject.refCount = 0;
+        const unsubscribe = waveEventSubscribeSingle({
+            eventType: "blockfile",
+            scope: "block:" + zoneId,
+            handler: (event) => {
+                if (event.data.zoneid == zoneId && event.data.filename == fileName) {
+                    subject.next(event.data);
+                }
+            },
+        });
         subject.release = () => {
             subject.refCount--;
             if (subject.refCount === 0) {
+                unsubscribe();
                 subject.complete();
                 fileSubjects.delete(subjectKey);
             }
@@ -136,6 +148,12 @@ function getFileSubject(zoneId: string, fileName: string): SubjectWithRef<WSFile
     }
     subject.refCount++;
     return subject;
+}
+
+// Resolves once the server sends the events of all current file subjects. A file that is read before that
+// can miss output that nothing reports later.
+async function waitForFileSubjects(): Promise<void> {
+    await updateWaveEventSub("blockfile", true);
 }
 
 function handleWaveEvent(event: WaveEvent) {
@@ -163,6 +181,7 @@ export {
     getFileSubject,
     handleWaveEvent,
     setWpsRpcClient,
+    waitForFileSubjects,
     waveEventSubscribeSingle,
     waveEventUnsubscribe,
     wpsReconnectHandler,

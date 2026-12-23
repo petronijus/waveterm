@@ -32,6 +32,14 @@ const wsMaxMessageSize = 10 * 1024 * 1024
 const DefaultCommandTimeout = 2 * time.Second
 const WebSocketChannelSize = 128
 
+// What waits here can no longer be joined to larger events (see wshutil.linkOutbox), and delays what comes after it
+const WebSocketRpcOutputSize = 8
+
+var (
+	rpcMessagePrefix = []byte(`{"eventtype":"rpc","data":`)
+	rpcMessageSuffix = []byte(`}`)
+)
+
 type StableConnInfo struct {
 	ConnId string
 	LinkId baseds.LinkId
@@ -164,24 +172,44 @@ func ReadLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, rpcInpu
 	}
 }
 
+// The deadline of a connection stays until it is set again, and a write after it breaks the connection.
+// So every write needs a new one.
+func writeParts(conn *websocket.Conn, parts ...[]byte) error {
+	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteWaitTimeout)) // no error
+	writer, err := conn.NextWriter(websocket.TextMessage)
+	if err != nil {
+		return err
+	}
+	for _, part := range parts {
+		if _, err := writer.Write(part); err != nil {
+			return err
+		}
+	}
+	return writer.Close()
+}
+
 func WritePing(conn *websocket.Conn) error {
 	now := time.Now()
 	pingMessage := map[string]interface{}{"type": "ping", "stime": now.UnixMilli()}
 	jsonVal, _ := json.Marshal(pingMessage)
-	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteWaitTimeout)) // no error
-	err := conn.WriteMessage(websocket.TextMessage, jsonVal)
-	if err != nil {
-		return err
-	}
-	return nil
+	return writeParts(conn, jsonVal)
 }
 
-func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeId string) {
+func WriteLoop(conn *websocket.Conn, outputCh chan any, rpcOutputCh chan []byte, closeCh chan any, routeId string) {
+	// ends the ReadLoop too
+	defer conn.Close()
 	ticker := time.NewTicker(wsInitialPingTime)
 	defer ticker.Stop()
 	initialPing := true
 	for {
 		select {
+		case msgBytes := <-rpcOutputCh:
+			err := writeParts(conn, rpcMessagePrefix, msgBytes, rpcMessageSuffix)
+			if err != nil {
+				log.Printf("[websocket] WritePump error (%s): %v\n", routeId, err)
+				return
+			}
+
 		case msg := <-outputCh:
 			var barr []byte
 			var err error
@@ -195,9 +223,8 @@ func WriteLoop(conn *websocket.Conn, outputCh chan any, closeCh chan any, routeI
 					break
 				}
 			}
-			err = conn.WriteMessage(websocket.TextMessage, barr)
+			err = writeParts(conn, barr)
 			if err != nil {
-				conn.Close()
 				log.Printf("[websocket] WritePump error (%s): %v\n", routeId, err)
 				return
 			}
@@ -273,26 +300,12 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 	log.Printf("[websocket] new connection: connid:%s stableid:%s\n", wsConnId, stableId)
 	eventbus.RegisterWSChannel(wsConnId, stableId, outputCh)
 	defer eventbus.UnregisterWSChannel(wsConnId)
-	wproxy := wshutil.MakeRpcProxyWithSize(fmt.Sprintf("ws:%s", stableId), WebSocketChannelSize, WebSocketChannelSize)
+	wproxy := wshutil.MakeRpcProxyWithSize(fmt.Sprintf("ws:%s", stableId), WebSocketRpcOutputSize, WebSocketChannelSize)
 	defer close(wproxy.ToRemoteCh)
 	registerConn(wsConnId, stableId, wproxy)
 	defer unregisterConn(wsConnId, stableId)
 	wg := &sync.WaitGroup{}
 	wg.Add(2)
-	go func() {
-		defer func() {
-			panichandler.PanicHandler("HandleWsInternal:outputCh", recover())
-		}()
-		// no waitgroup add here
-		// move values from rpcOutputCh to outputCh
-		for msgBytes := range wproxy.ToRemoteCh {
-			rpcWSMsg := map[string]any{
-				"eventtype": "rpc", // TODO don't hard code this (but def is in eventbus)
-				"data":      json.RawMessage(msgBytes),
-			}
-			outputCh <- rpcWSMsg
-		}
-	}()
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("HandleWsInternal:ReadLoop", recover())
@@ -305,7 +318,7 @@ func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 			panichandler.PanicHandler("HandleWsInternal:WriteLoop", recover())
 		}()
 		defer wg.Done()
-		WriteLoop(conn, outputCh, closeCh, stableId)
+		WriteLoop(conn, outputCh, wproxy.ToRemoteCh, closeCh, stableId)
 	}()
 	wg.Wait()
 	close(wproxy.FromRemoteCh)

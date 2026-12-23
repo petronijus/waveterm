@@ -15,13 +15,15 @@ type HeldAppend = { offset: number; data: Uint8Array };
 // Feeds a terminal the exact byte stream stored in its "term" file. Append events can go missing (a
 // dropped websocket loses whatever was in flight) or overlap a read of the file, and one lost chunk
 // garbles a full-screen TUI until it repaints everything. Every event carries its file offset, so a
-// gap is read back from the file and an overlap is trimmed.
+// gap is read back from the file and an overlap is trimmed. While paused, new output is not kept: the
+// file has it, so it comes back as a gap.
 export class PtySequencer {
     opts: PtySequencerOpts;
     nextOffset: number = 0;
     started: boolean = false;
     syncing: boolean = false;
     resyncRequested: boolean = false;
+    paused: boolean = false;
     generation: number = 0;
     disposed: boolean = false;
     held: HeldAppend[] = [];
@@ -41,7 +43,20 @@ export class PtySequencer {
         this.held = [];
     }
 
+    pause() {
+        this.paused = true;
+    }
+
+    resume() {
+        this.paused = false;
+        this.drain();
+    }
+
     handleAppend(offset: number, data: Uint8Array) {
+        if (this.paused) {
+            this.resyncRequested = true;
+            return;
+        }
         this.held.push({ offset, data });
         this.drain();
     }
@@ -76,14 +91,14 @@ export class PtySequencer {
         if (!this.started || this.syncing || this.disposed) {
             return;
         }
-        while (this.held.length > 0) {
+        while (this.held.length > 0 && !this.paused) {
             if (!this.accept(this.held[0].offset, this.held[0].data)) {
                 this.resyncRequested = true;
                 break;
             }
             this.held.shift();
         }
-        if (this.resyncRequested) {
+        if (this.resyncRequested && !this.paused) {
             this.resync();
         }
     }

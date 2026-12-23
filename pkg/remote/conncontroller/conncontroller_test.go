@@ -94,6 +94,8 @@ func (f *fakeBrokerClient) SendEvent(routeId string, event wps.WaveEvent) {
 	f.events = append(f.events, event)
 }
 
+func (f *fakeBrokerClient) WaitForEventCapacity(routeId string) {}
+
 func (f *fakeBrokerClient) disconnectedCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

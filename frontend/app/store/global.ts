@@ -36,7 +36,7 @@ import { modalsModel } from "./modalmodel";
 import { ClientService, ObjectService, WorkspaceService } from "./services";
 import { isPreviewWindow } from "./windowtype";
 import * as WOS from "./wos";
-import { getFileSubject, waveEventSubscribeSingle } from "./wps";
+import { waveEventSubscribeSingle } from "./wps";
 
 let globalPrimaryTabStartup: boolean = false;
 
@@ -99,16 +99,6 @@ function initGlobalWaveEventSubs(initOpts: WaveInitOpts) {
             }
         },
         scope: initOpts.windowId,
-    });
-    waveEventSubscribeSingle({
-        eventType: "blockfile",
-        handler: (event) => {
-            // console.log("blockfile event update", event);
-            const fileSubject = getFileSubject(event.data.zoneid, event.data.filename);
-            if (fileSubject != null) {
-                fileSubject.next(event.data);
-            }
-        },
     });
     setupBadgesSubscription();
 }

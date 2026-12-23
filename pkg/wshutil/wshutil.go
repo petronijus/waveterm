@@ -344,11 +344,12 @@ func handleDomainSocketClient(conn net.Conn, readCallback func()) {
 		defer func() {
 			conn.Close()
 			close(proxy.FromRemoteCh)
-			close(proxy.ToRemoteCh)
+			// nothing may be on its way to the client any more when its channel closes
 			linkId := linkIdContainer.Load()
 			if linkId != baseds.NoLinkId {
 				DefaultRouter.UnregisterLink(baseds.LinkId(linkId))
 			}
+			close(proxy.ToRemoteCh)
 		}()
 		AdaptStreamToMsgCh(conn, proxy.FromRemoteCh, readCallback)
 	}()

@@ -203,7 +203,7 @@ func (dsc *DurableShellController) Stop(graceful bool, newStatus string, destroy
 	jobcontroller.TerminateAndDetachJob(ctx, jobId)
 }
 
-func (dsc *DurableShellController) SendInput(inputUnion *BlockInputUnion) error {
+func (dsc *DurableShellController) SendInput(ctx context.Context, inputUnion *BlockInputUnion) error {
 	if inputUnion == nil {
 		return nil
 	}
@@ -223,6 +223,8 @@ func (dsc *DurableShellController) SendInput(inputUnion *BlockInputUnion) error 
 		FeedTermUserInput(dsc.BlockId, inputUnion.InputData)
 		data.InputData64 = base64.StdEncoding.EncodeToString(inputUnion.InputData)
 	}
+	// the sequence number keeps the order from here on, the next key must not wait for a round trip
+	wshutil.ReleaseRequestOrder(ctx)
 	return jobcontroller.SendInput(context.Background(), data)
 }
 

@@ -169,6 +169,35 @@ describe("PtySequencer", () => {
         expect(fetchFrom).toHaveBeenCalledTimes(1);
     });
 
+    it("takes nothing while paused and reads it back afterwards", async () => {
+        file.ringSize = 6;
+        seq.start(0);
+        deliver(file.append("start "));
+        seq.pause();
+        deliver(file.append("skipped "));
+        deliver(file.append("the "));
+        deliver(file.append("end"));
+        await settle();
+        expect(screen).toBe("start ");
+        expect(seq.held.length).toBe(0);
+        expect(fetchFrom).not.toHaveBeenCalled();
+        seq.resume();
+        await settle();
+        expect(screen).toBe("start he end");
+        deliver(file.append("!"));
+        expect(screen).toBe("start he end!");
+        expect(fetchFrom).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads nothing back when nothing came during a pause", () => {
+        seq.start(0);
+        seq.pause();
+        seq.resume();
+        deliver(file.append("text"));
+        expect(screen).toBe("text");
+        expect(fetchFrom).not.toHaveBeenCalled();
+    });
+
     it("writes nothing after dispose", async () => {
         seq.start(0);
         file.append("late");

@@ -144,7 +144,7 @@ func (sc *ShellController) GetConnName() string {
 	return sc.ConnName
 }
 
-func (sc *ShellController) SendInput(inputUnion *BlockInputUnion) error {
+func (sc *ShellController) SendInput(ctx context.Context, inputUnion *BlockInputUnion) error {
 	var shellInputCh chan *BlockInputUnion
 	sc.WithLock(func() {
 		shellInputCh = sc.ShellInputCh

@@ -85,7 +85,7 @@ type Controller interface {
 	Stop(graceful bool, newStatus string, destroy bool)
 	GetRuntimeStatus() *BlockControllerRuntimeStatus // does not return nil
 	GetConnName() string
-	SendInput(input *BlockInputUnion) error
+	SendInput(ctx context.Context, input *BlockInputUnion) error
 }
 
 // Registry for all controllers
@@ -476,13 +476,13 @@ func sendConnMonitorInputNotification(controller Controller) {
 	}
 }
 
-func SendInput(blockId string, inputUnion *BlockInputUnion) error {
+func SendInput(ctx context.Context, blockId string, inputUnion *BlockInputUnion) error {
 	controller := getController(blockId)
 	if controller == nil {
 		return fmt.Errorf("no controller found for block %s", blockId)
 	}
 	sendConnMonitorInputNotification(controller)
-	return controller.SendInput(inputUnion)
+	return controller.SendInput(ctx, inputUnion)
 }
 
 // only call this on shutdown
@@ -534,7 +534,7 @@ func HandleAppendBlockFile(blockId string, blockFile string, data []byte) error 
 		// so it works for background tabs whose frontend view is unmounted.
 		FeedTermActivity(blockId, data)
 	}
-	wps.Broker.Publish(wps.WaveEvent{
+	wps.Broker.PublishOutput(wps.WaveEvent{
 		Event: wps.Event_BlockFile,
 		Scopes: []string{
 			waveobj.MakeORef(waveobj.OType_Block, blockId).String(),

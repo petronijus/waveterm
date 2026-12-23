@@ -3,7 +3,7 @@
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { setBadge } from "@/app/store/badge";
-import { addResubscribedHandler, getFileSubject } from "@/app/store/wps";
+import { addResubscribedHandler, getFileSubject, waitForFileSubjects } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
@@ -80,6 +80,10 @@ const MaxRepaintTransactionMs = 2000;
 // (keystrokes, prompt redraws) never waits on the timer.
 const TermWriteFlushIntervalMs = 33;
 const TermWriteFlushMaxBytes = 256 * 1024;
+// The server can send output faster than xterm parses it, and xterm throws away what it is given beyond
+// 50 MB. Before that, stop taking output until xterm has caught up.
+const TermParseHighWaterBytes = 16 * 1024 * 1024;
+const TermParseLowWaterBytes = 1024 * 1024;
 
 // A hidden tab's WebGL contexts keep their glyph atlases and framebuffers resident in the GPU
 // process although nothing is drawn (measured ~16 MB per terminal). After a grace period that
@@ -131,6 +135,7 @@ export class TermWrap {
     ptySequencer: PtySequencer;
     pendingWriteChunks: Uint8Array[] = [];
     pendingWriteBytes: number = 0;
+    pendingParseBytes: number = 0;
     pendingWriteEndOffset: number = 0;
     pendingWriteFlushTimer: NodeJS.Timeout = null;
     lastWriteFlushTs: number = 0;
@@ -576,6 +581,9 @@ export class TermWrap {
         this.mainFileSubject = getFileSubject(this.getZoneId(), TermFileName);
         this.mainFileSubject.subscribe(this.handleNewFileSubjectData.bind(this));
         this.toDispose.push({ dispose: addResubscribedHandler(() => this.ptySequencer.requestResync()) });
+        const subscribedPromise = waitForFileSubjects().catch((e) => {
+            console.log("error confirming terminal subscription", this.blockId, e);
+        });
 
         try {
             const rtInfo = await RpcApi.GetRTInfoCommand(TabRpcClient, {
@@ -600,6 +608,7 @@ export class TermWrap {
             console.log("Error loading runtime info:", e);
         }
 
+        await subscribedPromise;
         try {
             await this.loadInitialTerminalData();
         } catch (e) {
@@ -888,7 +897,16 @@ export class TermWrap {
         const prtn = new Promise<void>((presolve, _) => {
             resolve = presolve;
         });
+        const numBytes = data.length;
+        this.pendingParseBytes += numBytes;
+        if (this.pendingParseBytes > TermParseHighWaterBytes) {
+            this.ptySequencer.pause();
+        }
         this.terminal.write(data, () => {
+            this.pendingParseBytes -= numBytes;
+            if (this.ptySequencer.paused && this.pendingParseBytes <= TermParseLowWaterBytes) {
+                this.ptySequencer.resume();
+            }
             this.ptyOffset = endOffset;
             if (!isSnapshot) {
                 this.dataBytesProcessed += data.length;

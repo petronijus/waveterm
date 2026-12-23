@@ -394,6 +394,13 @@ govulncheck are clean. Things that are not obvious from `package.json`:
   snapshot then recorded a wrong offset, so every later reload replayed old output over a newer
   screen. Append events now carry their file offset, and `PtySequencer` reads a gap back from the
   term file and trims overlaps. Guarded by unit tests and the `term-output-gap` smoke check.
+- **Fast terminal output** — a program's output reached a client at about 10,000 lines (3 MB) a second,
+  because the router slept 50 ms whenever a client's queue was full. Every link now has an outbox
+  (`pkg/wshutil/linkoutbox.go`) that sends as soon as the client takes more, joins waiting append
+  events of the same file, and holds the program back (`PublishOutput`) instead of queueing without
+  limit. The websocket also no longer drops under constant output: its write deadline was only renewed
+  by the ping every 10 s, and any write that came just before the next one broke the connection.
+  Terminal input is handled in the order it was sent, and a tab subscribes only to the terminals it shows.
 - **Windows pj.33 shipped a stale interface** — the frontend build ran out of memory on the build VM,
   the script carried on and packaged an older `dist/frontend`. pj.34 replaces it. A package's version,
   size and exit code do not reveal this, so compare the packed frontend with a known good build

@@ -59,6 +59,21 @@ func (p *WshRpcProxy) SendRpcMessage(msg []byte, ingressLinkId baseds.LinkId, de
 	}
 }
 
+func (p *WshRpcProxy) SendRpcMessageWait(msg []byte, ingressLinkId baseds.LinkId, doneCh <-chan struct{}) (sent bool) {
+	defer func() {
+		// the channel is closed when the connection ends, which is nothing to report
+		if recover() != nil {
+			sent = false
+		}
+	}()
+	select {
+	case p.ToRemoteCh <- msg:
+		return true
+	case <-doneCh:
+		return false
+	}
+}
+
 func (p *WshRpcProxy) RecvRpcMessage() ([]byte, bool) {
 	inputVal, more := <-p.FromRemoteCh
 	return inputVal.MsgBytes, more

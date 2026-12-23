@@ -70,6 +70,22 @@ func (*WshServer) WshServerImpl() {}
 
 var WshServerImpl = WshServer{}
 
+// Terminal input, output and subscriptions are only right in the order they were sent in
+func (*WshServer) GetRequestOrderKey(command string, source string, data any) string {
+	switch command {
+	case wshrpc.Command_ControllerInput, wshrpc.Command_ControllerAppendOutput:
+		dataMap, _ := data.(map[string]any)
+		blockId, _ := dataMap["blockid"].(string)
+		if blockId == "" {
+			return ""
+		}
+		return command + ":" + blockId
+	case wshrpc.Command_EventSub, wshrpc.Command_EventUnsub, wshrpc.Command_EventUnsubAll:
+		return "eventsub:" + source
+	}
+	return ""
+}
+
 func (ws *WshServer) GetJwtPublicKeyCommand(ctx context.Context) (string, error) {
 	return wavejwt.GetPublicKeyBase64(), nil
 }
@@ -332,7 +348,7 @@ func (ws *WshServer) ControllerInputCommand(ctx context.Context, data wshrpc.Com
 		}
 		inputUnion.InputData = inputBuf[:nw]
 	}
-	return blockcontroller.SendInput(data.BlockId, inputUnion)
+	return blockcontroller.SendInput(ctx, data.BlockId, inputUnion)
 }
 
 // ListTmuxSessionsCommand returns the names of running tmux sessions on the requested connection.

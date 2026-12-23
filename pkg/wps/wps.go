@@ -24,6 +24,8 @@ const PendingEventTTL = 5 * time.Minute
 
 type Client interface {
 	SendEvent(routeId string, event WaveEvent)
+	// blocks while the route has more undelivered output than it should, see PublishOutput
+	WaitForEventCapacity(routeId string)
 }
 
 type BrokerSubscription struct {
@@ -317,17 +319,30 @@ func shouldBufferEvent(eventType string) bool {
 }
 
 func (b *BrokerType) Publish(event WaveEvent) {
+	b.publish(event)
+}
+
+// PublishOutput is for events that a program can produce faster than a client gets through them.
+// It returns when every subscriber has caught up far enough, so whoever reads the program's output has
+// to call it before reading on. The program then waits for its terminal, as it would for any other.
+func (b *BrokerType) PublishOutput(event WaveEvent) {
+	routeIds, client := b.publish(event)
+	for _, routeId := range routeIds {
+		client.WaitForEventCapacity(routeId)
+	}
+}
+
+// returns the routes that the event was sent to
+func (b *BrokerType) publish(event WaveEvent) ([]string, Client) {
 	// log.Printf("BrokerType.Publish: %v\n", event)
 	if event.Persist > 0 {
 		b.persistEvent(event)
 	}
 	routeIds, client := b.resolveDelivery(event)
-	if len(routeIds) == 0 || client == nil {
-		return
-	}
 	for _, routeId := range routeIds {
 		client.SendEvent(routeId, event)
 	}
+	return routeIds, client
 }
 
 // resolveDelivery returns the matching route ids and current client for an event.

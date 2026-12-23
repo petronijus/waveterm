@@ -288,7 +288,7 @@ func (c *TsunamiController) GetConnName() string {
 	return c.connName
 }
 
-func (c *TsunamiController) SendInput(input *BlockInputUnion) error {
+func (c *TsunamiController) SendInput(ctx context.Context, input *BlockInputUnion) error {
 	return fmt.Errorf("tsunami controller send input not implemented")
 }
 

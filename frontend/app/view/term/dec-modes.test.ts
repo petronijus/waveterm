@@ -73,7 +73,7 @@ vi.mock("@/store/services", () => ({
 }));
 
 vi.mock("@/app/store/badge", () => ({ setBadge: vi.fn() }));
-vi.mock("@/app/store/wps", () => ({ getFileSubject: vi.fn(() => null) }));
+vi.mock("@/app/store/wps", () => ({ getFileSubject: vi.fn(() => null), waitForFileSubjects: vi.fn(async () => {}) }));
 vi.mock("@/app/store/wshclientapi", () => ({ RpcApi: { ControllerResyncCommand: vi.fn(() => Promise.resolve()) } }));
 vi.mock("@/app/store/wshrpcutil", () => ({ TabRpcClient: {} }));
 vi.mock("@/util/platformutil", () => ({ PLATFORM: "darwin", PlatformMacOS: true }));
