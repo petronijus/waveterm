@@ -23,14 +23,16 @@ names live twice: in `tools/package/common.py` and in
 ## Once: the key for updates
 
 An update is installed only when it carries a signature by our key, on every
-system. Make it with [minisign](https://jedisct1.github.io/minisign/), once, and
-keep the secret half in a password manager:
+system. It was made on 2026-12-24 with
+[minisign](https://jedisct1.github.io/minisign/) 2 (`brew install minisign`):
 
 ```sh
-minisign -G -p tools/package/update.pub -s ~/waveterm-next.key
+minisign -G -W -p tools/package/update.pub -s waveterm-next.key
 ```
 
-Commit `update.pub`; it is compiled into the app. A build without that file
+The secret half has no password of its own (`-W`) and is only in 1Password, as
+the document "waveterm-next update signing key (minisign)". `update.pub` is
+compiled into the app. A build without that file
 works, but only tells about new versions. The key cannot be changed later without a
 release signed with the old one in between.
 

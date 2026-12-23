@@ -109,7 +109,7 @@ mod tests {
 
     use minisign_verify::{PublicKey, Signature};
 
-    use super::verify;
+    use super::{key, verify};
 
     // From minisign's documentation: the file is `test`.
     const KEY: &str = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
@@ -130,5 +130,18 @@ mod tests {
         assert!(is_ours("test", SIGNATURE));
         assert!(!is_ours("tesT", SIGNATURE));
         assert!(!is_ours("test", &SIGNATURE.replace("file:test", "file:best")));
+    }
+
+    /// A release that cannot read our signatures never gets another one. The
+    /// sample is the text `test`, signed with the real key.
+    #[test]
+    fn our_own_key_is_understood() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let signature = Signature::decode(include_str!("testdata/sample.minisig")).unwrap();
+        let key = key().expect("tools/package/update.pub");
+        fs::write(file.path(), "test").unwrap();
+        verify(file.path(), &signature, &key).unwrap();
+        fs::write(file.path(), "tesT").unwrap();
+        assert!(verify(file.path(), &signature, &key).is_err());
     }
 }
