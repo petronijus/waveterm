@@ -24,8 +24,9 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 - [x] Builds on Linux, and passes the unit, terminal and UI checks there (X11, virtual display)
 - [ ] Judged by hand on the Linux desktop: Hyprland through XWayland, scaling, input methods
 - [ ] Builds and passes `just ci` on Windows
-- [ ] Measured against Wave on the same machine: memory with ten terminals, key press to pixels, idle CPU, time to the first prompt
-- [ ] Decision: go on, or stop here
+- [x] Measured against Wave on the same machine: memory with ten terminals, idle CPU, time to the first prompt
+- [ ] The same for the time from a key press to pixels
+- [x] Decision: go on (2026-12-22), and to feature parity with the fork of Wave
 
 Numbers of 2026-12-22, same MacBook, same steps, windows of the same size
 (Wave 0.14.6-pj.33 with terminals only; this app as a debug build, whose
@@ -43,6 +44,21 @@ and 17 MB for `wavesrv` with one terminal, 71 MB and 25 MB with ten; idle CPU
 0.0 % and 0.3 %. The screen now follows bulk output at `wavesrv`'s speed, see
 phase 2.
 
+With everything in (2026-12-23, same MacBook with other work on it, so the
+last digits mean nothing). waveterm-next is the optimised build; Wave is
+0.14.6-pj.35 unpacked in Electron with its built frontend, and its numbers
+have the shells in them. Both include `wavesrv`:
+
+| | Wave | waveterm-next |
+|---|---|---|
+| Memory (footprint), 1 terminal | 789 MB in 8 processes | 74 MB, 24 of it `wavesrv` |
+| 10 terminals | 839 MB | 87 MB, 27 of it `wavesrv` |
+| idle CPU, 10 terminals | 4.1 % | up to 0.2 % |
+| Start until a terminal is there | 0.8 s | 0.33 to 0.37 s |
+| Start until a first command has ended | 0.83 s | 0.68 to 0.75 s |
+| The very first start, which sets everything up | 4.3 s | 2.1 to 2.9 s |
+| `seq 1 200000`, until the program ended | 0.42 s | 0.57 s |
+
 Not in them: browser panes with their WebKit processes, and the time from a key press
 to pixels, which is not measured yet.
 
@@ -52,31 +68,44 @@ to pixels, which is not measured yet.
 - [x] Rust types and commands for the RPC generated from the Go ones (`just gen-rpc`)
 - [x] A terminal session over a block's controller (`wave_backend::open_terminal`), tested against the real `wavesrv`
 - [x] The app's panes are blocks of `wavesrv`, and the next start brings them back: programs start again, their output stays
-- [ ] Terminals on other computers: choosing a connection, its state, SSH's questions, WSL, durable sessions
-- [ ] `wavesrv` ends by itself: say so and start it again
-- [ ] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit
-- [ ] In `wavesrv`: deleting the last block of a tab over RPC fails with a nil pointer (`DeleteBlockCommand`). The app is not affected, it uses the object service
+- [x] Terminals on other computers: choosing a connection, its state, SSH's questions, WSL, durable sessions (see [parity](parity/connections.md))
+- [x] `wavesrv` ends by itself: say so and start it again
+- [ ] WSL and Git Bash tried on a real Windows computer
+- [x] In `wavesrv`: the question about a missing file of known hosts carries the address of the host instead of the name of the connection (`createMissingKnownHostsVerifier` in `pkg/remote/sshclient.go`), so Wave never shows it. This app does
+- [x] In `wavesrv`: a connection without wsh counts as degraded for a moment after each key, because its output is not activity for `connmonitor.go`
+- [x] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit
+- [x] In `wavesrv`: deleting the last block of a tab over RPC fails with a nil pointer (`DeleteBlockCommand`). The app is not affected, it uses the object service
 - [x] The layout of a tab read from and written to the store, in Wave's own form
-- [ ] Workspaces and tabs
-- [ ] Blocks that a program opens (`wsh view`, `wsh web`) appear while the app runs, not at its next start
-- [ ] Settings and themes from Wave's configuration files
+- [x] Workspaces, tabs and windows (see [parity](parity/shell.md))
+- [x] Blocks that a program opens (`wsh view`, `wsh web`) appear while the app runs
+- [x] Settings and themes from Wave's configuration files, with their editors (see [parity](parity/settings.md))
 
 ### 3. The other panes
 
-- [ ] Files and previews, git, processes, system graphs, AI, the editor
-- [ ] Images in the terminal (Ghostty's core has the kitty protocol; sixel and iTerm2 need work)
-- [ ] Excalidraw and Tsunami widgets in a web view
+- [x] Files and previews, git, processes, system graphs, AI, the editor
+- [x] Images in the terminal: kitty's protocol in Ghostty's core, sixel and iTerm2's in `wave-term`
+- [x] Excalidraw, Tsunami apps, their builder and Wave's virtual DOM in a web view
 
-### 4. A product
+### 4. Parity
 
-- [ ] Signed installers and updates on three systems
+`docs/parity/` compares every feature with Wave's source.
+
+- [x] First pass: ten areas written and merged
+- [x] Second pass: the tables checked against Wave's source by somebody who did not write the code, and the gaps closed
+
+### 5. A product
+
+- [x] Installers and updates: scripts for three systems, a signature on every update; proven on macOS (`docs/release.md`)
+- [x] The same proven on Linux: deb, AppImage and tar.gz on a clean Ubuntu 26.04, rpm on a clean Fedora 44, each with a terminal, `wsh` and a web page (arm64, virtual display). The pacman package is only built
+- [ ] The same proven on Windows
+- [ ] The key for updates, and a first signed and notarized release
 
 ## Risks
 
 | Risk | State |
 |---|---|
-| A web view is a native child window: menus and dialogs cannot be drawn over it | `gpui-fast` (feature of `gpui-kit`) solves it on macOS and Linux, not on Windows. Until then popovers must not overlap a browser pane |
+| A web view is a native child window: menus and dialogs cannot be drawn over it | `gpui-fast` (feature of `gpui-kit`) solves it on macOS and Linux, not on Windows. Until then a page hides itself under a dialog or a sheet, a pane that covers it hides it, and what belongs to the browser makes room beside the page. Popovers must not overlap a page |
 | On Linux the web view needs X11, so the app runs on XWayland under Wayland | affects scaling and input methods on Hyprland; to be judged on the Linux machine. The alternative is a native Wayland app without browser panes |
-| Shortcuts while a web page has the keyboard | macOS delivers them through the menu; Linux and Windows still need a way |
+| Shortcuts while a web page has the keyboard | the system's web view hands every key over first, and what is bound goes to GPUI (`webhost/chords.rs`). The choice of keys has tests; pressing them in a real page has still to be tried on all three systems, as the UI check cannot |
 | `libghostty-vt` is before 1.0 and pinned to a git revision | its types stay inside `wave-term`'s `emulator.rs` |
 | `wavesrv` was written for one Electron client | it serves a second kind of client without a change. Found so far: it may reorder input that is sent without waiting (`wave-backend` waits), and output is slow in bulk |

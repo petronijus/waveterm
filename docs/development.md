@@ -10,9 +10,9 @@ system, and the pre-push hook runs the fast lane on every push.
 
 | System | State |
 |---|---|
-| macOS (Apple silicon) | builds; `just test-ui` passes (2026-12-22) |
-| Linux (x86-64) | builds; the tests, `just test-backend` and `just test-ui` pass on Ubuntu 26.04 in a virtual X11 display (2026-12-22) |
-| Windows | not built yet |
+| macOS (Apple silicon) | builds; the tests, `just test-backend` and `just test-ui` pass (2026-12-23) |
+| Linux | builds; the tests, `just test-backend` and `just test-ui` pass on Ubuntu 26.04 (arm64, a container) in a virtual X11 display (2026-12-23). Not covered there: SSH connections, a real desktop. The last run on x86-64 was before the views were merged |
+| Windows | `just check-windows` passes on a Mac (2026-12-23); not built or run there yet |
 
 ## Toolchain
 
@@ -23,6 +23,7 @@ system, and the pre-push hook runs the fast lane on every push.
 | Xcode with the Metal toolchain | current | GPUI compiles its shaders (macOS) |
 | just, lefthook, gitleaks | current | task runner, git hooks, secret scan |
 | uv | current | runs ruff for the Python dev scripts |
+| Node | ≥ 20 | only for `just build-pages` |
 | python3 | ≥ 3.9 | hooks, docs check, UI check (standard library only) |
 
 `just doctor` checks it and prints the fix for anything missing.
@@ -74,16 +75,19 @@ just setup
 | `just test` | unit tests and `wave-term` against real programs on a real PTY | part of `just check` |
 | `just test-backend` | `wave-backend` against the real `wavesrv`: typing, output in order, a restart. Needs a checkout of Wave with a built backend (`WAVE_REPO`, `../waveterm` by default) or `WAVESRV` | part of `just ci` |
 | `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background, with a home directory of its own. Needs `wavesrv` as above | part of `just ci` |
-| `just ci` | all of the above and the optimised build | before a commit that is meant to be pushed |
+| `just check-windows` | clippy on the Windows code from macOS or Linux, with zig as its C compiler (`rustup target add x86_64-pc-windows-gnu`) | by hand, after changes behind `cfg` or to dependencies |
+| `just ci` | all of the above but `just check-windows`, and the optimised build | before a commit that is meant to be pushed |
 
 What the tests cover: PTY to screen and back (typing, Ctrl, Alt, resize,
 colours, wide characters, selection, history, titles, clipboard requests,
 synchronized output), the RPC client against a scripted server, the layout
 tree's geometry and its stored form, what the address bar makes of typed text,
 and in the running app typing, splits, focus, a page with a script, closing,
-and the same panes after a restart. The PTY tests run almost only on macOS and Linux; on
-Windows there are two. Not covered: the look of the page itself, input
-methods, and shortcuts while a page has the keyboard.
+and the same panes after a restart. Every view has a scenario of its own in
+`tools/dev/ui`, from tabs and settings to git, files, Wave AI and updates. The
+PTY tests run almost only on macOS and Linux; on Windows there are two. Not covered: the look of the page itself, input
+methods, and shortcuts while a page has the keyboard: only which keys are
+taken is tested, not that a system delivers them.
 
 ## wavesrv and its directories
 
@@ -97,8 +101,28 @@ of Wave (`WAVE_REPO`, `../waveterm` by default).
 | Linux | `~/.local/share/waveterm-next` (`XDG_DATA_HOME`) | `~/.config/waveterm-next` (`XDG_CONFIG_HOME`) |
 | Windows | `%LOCALAPPDATA%\waveterm-next` | `%USERPROFILE%\.config\waveterm-next` |
 
+The app's own log, with what `wavesrv` says, is `waveapp.log` in the data
+directory.
+
 A start waits up to five seconds for an earlier `wavesrv` to let go of the data,
 then says that another copy is running. To start with an empty window, quit the app and move the data directory away.
+
+## Web pages
+
+`webhost.rs` puts one face on WebKit (macOS), WebKitGTK (Linux) and WebView2
+(Windows). A page is a native view above everything GPUI draws, so it is hidden
+whenever something of ours should cover it, and it is not in the pictures of
+the UI check.
+
+The app's own pages (Excalidraw, Wave's virtual DOM) are written in
+JavaScript in `tools/web`. `just build-pages` bundles them into `assets/web`,
+together with the licenses of what is in them; the result is committed and ends
+up in the binary, so building the app needs no Node. A debug build reads them
+from the directory: a page that was built again is there after a restart.
+
+Two scenarios of the UI check belong to them: `web` (the browser pane against a
+small server of its own) and `webapps` (tips, drawings, virtual DOM, Tsunami,
+the builder).
 
 ## The RPC types
 
@@ -106,6 +130,24 @@ then says that another copy is running. To start with an empty window, quit the 
 Wave. `just gen-rpc` runs `tools/gen-rpc/main.go` inside that checkout with
 `go run -overlay`, so nothing there changes; it needs Go. Run it when the
 version of `wavesrv` that the app uses changes.
+
+It also copies the schemas and defaults of the configuration to
+`crates/wave-app/schema/`: the settings check and complete the JSON files with
+them, and know from them which themes and flags are Wave's own.
+
+## What the editor knows about CSS and HTML
+
+`crates/wave-app/web-data/` has the properties, tags and attributes the editor
+suggests and explains, from Microsoft's `@vscode/web-custom-data`, which Monaco
+uses too. `tools/dev/gen-web-data.py` downloads the version it names and writes
+the files; they are not edited by hand.
+
+## Secrets
+
+`wavesrv` keeps them sealed in its configuration directory. The key is in the
+system's keychain under `https://waveterm-next.local/secrets`; on Linux that
+needs a Secret Service such as GNOME Keyring or KWallet. Under the UI check the
+key is a random one for each run, so that no dialog of the keychain appears.
 
 ## Git hooks (lefthook)
 

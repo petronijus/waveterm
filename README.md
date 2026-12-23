@@ -4,9 +4,12 @@ Terminals and web pages side by side in one native window: a rewrite of
 [Wave Terminal](https://github.com/wavetermdev/waveterm)'s interface in Rust,
 without Electron.
 
-**Status:** prototype (2026-12-22). It opens terminals and browser panes in a
-split window on macOS and Linux, on Wave's own backend, and brings them back at
-the next start. Windows is not built yet. The way there is in [`docs/PLAN.md`](docs/PLAN.md).
+**Status:** before the first release (2026-12-23). The interface of Wave is
+there: tabs, workspaces, terminals, files, editor, git, system graphs, web
+pages, Wave AI, connections and settings. [`docs/parity/`](docs/parity/panes.md)
+compares it feature by feature. All checks pass on
+macOS and on Linux in a virtual display; the Windows code is only checked by the
+compiler, it has not run yet. The way there is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Quickstart
 
@@ -21,16 +24,21 @@ just ci        # the same, the running app, and the optimised build
 
 ## Keys
 
-| | macOS | Linux, Windows |
-|---|---|---|
-| Split right, down | Cmd-D, Cmd-Shift-D | Alt-D, Alt-Shift-D |
-| New browser pane | Cmd-B | Alt-B |
-| Close the pane | Cmd-W | Alt-W |
-| Move the focus | Ctrl-Shift-arrow | Ctrl-Shift-arrow |
-| Copy, paste in a terminal | Cmd-C, Cmd-V | Ctrl-Shift-C, Ctrl-Shift-V |
+They are Wave's. On macOS the main key is Cmd, elsewhere Alt.
 
-Drag the gap between two panes to resize them. Hold Shift to select text in
-a program that takes the mouse.
+| | |
+|---|---|
+| New tab, close the tab | main-T, main-Shift-W |
+| New pane, split right, split down | main-N, main-D, main-Shift-D |
+| Close the pane, make it large | main-W, main-M |
+| Move the focus | Ctrl-Shift-arrow, Ctrl-Shift-number |
+| Wave AI | main-Shift-A |
+| Search | main-F |
+| Copy, paste in a terminal | Cmd-C, Cmd-V; elsewhere Ctrl-Shift-C, Ctrl-Shift-V |
+
+`keybindings.json` changes them, and the settings have an editor for it. Drag
+the gap between two panes to resize them, or a header to move one.
+Hold Shift to select text in a program that takes the mouse.
 
 ## How it works
 
@@ -49,10 +57,13 @@ The app has a store of its own, so it can run beside Wave.
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
 crates/wave-backend/ Wave's Go server: start it, talk to it, a block as a terminal (no UI)
-crates/wave-app/    the application: window, panes, terminal view, browser view
+crates/wave-app/    the application: windows, tabs, panes and all views
+assets/web/         the app's own web pages, built from tools/web/
 tools/gen-rpc/      writes the Rust side of Wave's RPC from its Go types
+tools/package/      installers for the three systems
+assets/icon/        the icon and its sizes
 tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
-docs/               plan, development
+docs/               plan, development, releases, parity with Wave
 ```
 
 ## Docs
@@ -60,7 +71,9 @@ docs/               plan, development
 | Doc | For |
 |---|---|
 | [`docs/PLAN.md`](docs/PLAN.md) | decisions, phases, risks |
+| [`docs/parity/`](docs/parity/panes.md) | every feature of Wave, and how it is done here |
 | [`docs/development.md`](docs/development.md) | toolchain, setup per OS, checks, troubleshooting |
+| [`docs/release.md`](docs/release.md) | packages, signatures, updates |
 | [`AGENTS.md`](AGENTS.md) | rules for coding agents |
 
 ## Stack

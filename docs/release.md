@@ -1,0 +1,141 @@
+# Releases
+
+How a version becomes installers, and how an installed app gets the next one.
+Everything is built on the system it is for; the scripts are in
+`tools/package/`. None of them publishes anything: the uploads are commands
+you run yourself.
+
+## What there is
+
+| System | File | Updates itself |
+|---|---|---|
+| macOS 13+ | `.dmg` for people, `.zip` for the updater | yes |
+| Linux | `.AppImage`, `.tar.gz` | yes, when the user may write there |
+| Linux | `.deb`, `.rpm`, `.pkg.tar.zst` | no, it says that there is a new version |
+| Windows 10+ | `-setup.exe` (for one user, no administrator) | yes |
+| Windows 10+ | `.zip` to unpack anywhere | no, it says that there is a new version |
+
+All are called `waveterm-next-<version>-<system>-<arch>` plus the ending in the
+table, with `arm64` or `x64`. The app finds its update by that name, so the
+names live twice: in `tools/package/common.py` and in
+`crates/wave-app/src/package.rs`.
+
+## Once: the key for updates
+
+An update is installed only when it carries a signature by our key, on every
+system. Make it with [minisign](https://jedisct1.github.io/minisign/), once, and
+keep the secret half in a password manager:
+
+```sh
+minisign -G -p tools/package/update.pub -s ~/waveterm-next.key
+```
+
+Commit `update.pub`; it is compiled into the app. A build without that file
+works, but only tells about new versions. The key cannot be changed later without a
+release signed with the old one in between.
+
+## Each release
+
+1. **Version.** Change `version` under `[workspace.package]` in `Cargo.toml`, run
+   `cargo check` so that `Cargo.lock` follows, and commit. This is the only place:
+   the window, `waveterm-next --version`, the bundle, the installers and the
+   updater take it from there. `1.2.0-beta.1` is a prerelease of the
+   channel `beta`; only who has that version or sets `autoupdate:channel` to
+   `beta` gets it.
+2. **Checks.** `just ci` on each system.
+3. **Wave.** In a checkout of Wave of the wanted version, on the same system:
+   `task build:backend build:schema build:tsunamiscaffold`. Set `WAVE_REPO` to it
+   unless it is `../waveterm`. The packaging stops when a `wsh` is missing, or
+   is not of the version of `wavesrv`.
+4. **Packages.** `just package` on each system, see below. They land in
+   `target/package/`. Compare their sizes with the last release: a file that was
+   cut short looks like any other.
+5. **Signatures.** Bring all files into `target/package/` of one machine and run
+   `just sign-packages` with `WAVETERM_NEXT_UPDATE_SECRET_KEY` naming the
+   secret key's file. It writes a `.minisig` beside each package and checks it
+   against `update.pub`. The signed comment is the file's name, so an old package
+   cannot be passed off as a new version: do not rename files after this.
+6. **Publish**, once you mean it. The tag has to be `v` and the version, and the
+   packages and their signatures have to be in the same release:
+
+   ```sh
+   gh release create v1.2.0 --repo petronijus/waveterm-next --title "waveterm-next 1.2.0" --notes-file notes.md --draft
+   gh release upload v1.2.0 --repo petronijus/waveterm-next target/package/waveterm-next-1.2.0-*
+   gh release edit v1.2.0 --repo petronijus/waveterm-next --draft=false
+   ```
+
+   Add `--prerelease` to the first command for a version with a channel. Apps look
+   for updates when they start and every hour. One whose package is not there yet does not see
+   the release, so systems may follow one after another.
+
+## macOS
+
+```sh
+just package                 # for this Mac's processor
+just package --arch x64      # for the other; needs its target in rustup
+```
+
+Without an identity the app is signed ad hoc, which runs on the Mac that built
+it and nowhere else. The environment names what is used, nothing is taken by
+itself:
+
+| Variable | Meaning |
+|---|---|
+| `WAVETERM_NEXT_SIGN_IDENTITY` | the certificate, "Developer ID Application: …" as in `security find-identity -v -p codesigning` |
+| `NOTARY_PROFILE` | a profile stored with `xcrun notarytool store-credentials` |
+| `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER` | or: an App Store Connect key |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | or: an Apple ID, as Wave's builds use it; the password is visible in the list of processes while it uploads |
+
+With an identity and one of the three it also goes through Apple's notary, and
+the ticket is stapled to the app and the disk image. An installed app accepts an
+update only from the same team, so the identity cannot change between two
+releases.
+
+## Linux
+
+Build on the oldest system that shall run it, as the packages ask for the glibc
+of the build. Besides the toolchain it needs `mksquashfs` (`squashfs-tools`);
+nfpm and the start of the AppImage are fetched once, with fixed checksums.
+
+```sh
+just package                               # all five
+just package --format deb --format rpm     # some
+```
+
+The dependencies are read from the program. A library that `tools/package/linux.py`
+does not know stops the packaging, until its packages are written there.
+The AppImage uses the system's WebKitGTK and says so when there is none. The
+line numbers for crash reports are taken out of the program into
+`target/package/*.debug`; keep them, they are not for the release.
+
+## Windows
+
+Needs [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`) besides the
+toolchain. `just package` in Git Bash makes the installer and the zip.
+`WINDOWS_SIGN_CERT_SHA1` names a certificate by its fingerprint; without it
+SmartScreen warns whoever downloads the installer. The installer fetches
+Microsoft's WebView2 when it is missing (Windows 11 has it).
+
+It understands `/S` (no windows), `/WAITFOR=<process>`, `/RELAUNCH` and
+`/D=<directory>`; the first three are how the app runs it.
+
+## How the app updates
+
+`crates/wave-app/src/updater.rs` asks GitHub for the releases, by the settings
+`autoupdate:enabled`, `autoupdate:intervalms` and `autoupdate:channel`, fetches the
+package in the background, checks the signature (on macOS the code signature
+too) and unpacks it beside the installed app or into the data directory. When
+the app quits (`autoupdate:installonquit`), or restarts from the button in the tab
+bar, the new one takes the place of the old one; if that fails the old one stays.
+On Windows the installer does it, after the app has ended.
+
+`just test-ui update` proves this with a server of its own, a key made for the
+occasion and a packaged debug build. `WAVETERM_NEXT_UPDATES` names another
+address for the list of releases, in every build; it does not get around the
+signature.
+
+## When something goes wrong
+
+The app writes `waveapp.log` in its data directory (`docs/development.md` says
+where), with what `wavesrv` says and the backtrace of a crash. At ten megabytes it moves to
+`logs/`, where the last five stay. `RUST_LOG=waveterm_next=debug` says more.
