@@ -38,6 +38,10 @@ fmt-check:
 lint:
     cargo clippy --locked --workspace --all-targets --features driver -- -D warnings
 
+# Clippy for Windows from another system: `rustup target add x86_64-pc-windows-gnu` first
+check-windows:
+    tools/dev/check-windows.sh
+
 # Docs name only recipes, files, headings and imports that exist
 lint-docs:
     tools/dev/docs-check.py
@@ -54,18 +58,36 @@ test-backend:
 gen-rpc:
     tools/dev/gen-rpc.sh
 
+# Bundle the pages of the app's own web views from tools/web into assets/web (needs Node)
+build-pages:
+    cd tools/web && npm ci --no-audit --no-fund && node build.mjs
+
 # ── full gate ────────────────────────────────────────────────────────────
 
 # Everything: the fast lane, the backend, the running app, the optimised build
 ci: check test-backend test-ui build && prune-release
 
-# Drive the app in a hidden window: typing, splits, focus, closing
-test-ui:
-    tools/dev/ui-check.py
+# Drive the app in a hidden window: every scenario in tools/dev/ui, or the ones named
+test-ui *scenarios:
+    tools/dev/ui-check.py {{ scenarios }}
 
 # Optimised build
 build:
     cargo build --locked --release
+
+# ── packages ─────────────────────────────────────────────────────────────
+
+# Installers for this system in target/package (docs/release.md)
+package *options:
+    tools/package/package.py {{ options }}
+
+# Sign them for the updater, with the key that WAVETERM_NEXT_UPDATE_SECRET_KEY names
+sign-packages:
+    tools/package/sign.py
+
+# Every size of the icon from assets/icon/icon.svg
+icon:
+    tools/package/icon.py
 
 # ── everyday ─────────────────────────────────────────────────────────────
 
