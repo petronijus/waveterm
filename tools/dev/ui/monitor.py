@@ -5,13 +5,12 @@ the plots change through `wsh`, and signals are not sent."""
 
 from __future__ import annotations
 
-import os
 import subprocess
 
-from kit import Kit, wait_for
+from kit import BASH, Kit, wait_for
 
 # `wsh` needs a shell that Wave knows how to set up.
-SETTINGS: dict = {} if os.name == "nt" else {"term:localshellpath": "/bin/bash"}
+SETTINGS: dict = {"term:localshellpath": BASH}
 
 KINDS = {
     "Mem": ["Memory Used"],

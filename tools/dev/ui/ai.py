@@ -7,17 +7,16 @@ from __future__ import annotations
 
 import http.server
 import json
-import os
 import struct
 import threading
 import time
 import zlib
 from pathlib import Path
 
-from kit import MAIN_KEY, App, Kit, wait_for
+from kit import BASH, MAIN_KEY, App, Kit, wait_for
 
 # `wsh` needs a shell that Wave knows how to set up.
-SETTINGS: dict = {} if os.name == "nt" else {"term:localshellpath": "/bin/bash"}
+SETTINGS: dict = {"term:localshellpath": BASH}
 
 ANSWER = """## Free disk space
 

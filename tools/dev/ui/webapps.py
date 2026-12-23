@@ -5,21 +5,18 @@ pictures, as they are native views: how they look was seen in a browser."""
 from __future__ import annotations
 
 import json
-import os
 import platform
 import sys
 from pathlib import Path
 
-from kit import EDIT_KEY, MAIN_KEY, Kit, wait_for
+from kit import BASH, EDIT_KEY, MAIN_KEY, Kit, wait_for
 from web import Panes, Site
 
 SETTINGS: dict = {
     # So that nothing is built, which would need the internet.
     "tsunami:gopath": "/nowhere/go",
+    "term:localshellpath": BASH,
 }
-if os.name != "nt":
-    # One that Wave gives `wsh`.
-    SETTINGS["term:localshellpath"] = "/bin/bash"
 
 
 # Speaks with `wavesrv` as Wave's Go library for such programs does.

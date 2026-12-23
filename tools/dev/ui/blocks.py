@@ -5,16 +5,15 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import sqlite3
 import uuid
 
-from kit import MAIN_KEY, Kit, wait_for
+from kit import BASH, MAIN_KEY, Kit, wait_for
 
 # `wsh` needs a shell that Wave knows how to set up.
 SETTINGS: dict = {
     "window:magnifiedblockopacity": 0.8,
-    **({} if os.name == "nt" else {"term:localshellpath": "/bin/bash"}),
+    "term:localshellpath": BASH,
 }
 BACKGROUNDS = {
     "bg@test": {

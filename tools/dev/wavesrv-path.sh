@@ -21,4 +21,7 @@ if [ ! -x "$program" ]; then
   echo "no $program: build it there with \`task build:backend\`, or set WAVESRV" >&2
   exit 1
 fi
-echo "$(cd "$(dirname "$program")" && pwd)/$(basename "$program")"
+path="$(cd "$(dirname "$program")" && pwd)/$(basename "$program")"
+# A path of Git Bash means nothing to Windows.
+if [ -n "$suffix" ]; then path="$(cygpath -m "$path")"; fi
+echo "$path"

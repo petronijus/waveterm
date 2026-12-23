@@ -6,6 +6,7 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,20 @@ MAIN_KEY = "cmd" if sys.platform == "darwin" else "alt"
 # Of the system: copy, select all.
 EDIT_KEY = "cmd" if sys.platform == "darwin" else "ctrl"
 PATIENCE = 15.0
+# Milliseconds that a button is held.
+PRESS = 80
+
+
+def git_bash(name: str) -> str:
+    """Git's own: `bash` alone can be the one of WSL."""
+    git = shutil.which("git")
+    assert git, "Git for Windows is missing"
+    return str(Path(git).parents[1] / "bin" / f"{name}.exe")
+
+
+# What is typed is written for these. Wave gives `wsh` to the first one only.
+BASH = git_bash("bash") if os.name == "nt" else "/bin/bash"
+SH = git_bash("sh") if os.name == "nt" else "/bin/sh"
 
 
 class App:
@@ -48,6 +63,19 @@ class App:
         )
 
     def do(self, command: str) -> dict:
+        """Sends one command of the driver. Its own `click` presses and lets go
+        at once; ours takes as long as a hand, so that what closes or moves on
+        the press shows."""
+        name, _, target = command.partition(" ")
+        if name != "click" or " count=" in target:
+            return self.ask(command)
+        pressed = self.ask(f"down {target}")
+        self.ask(f"wait {PRESS}")
+        # Where it was pressed: the element may have another name by now.
+        options = [word for word in target.split() if word in ("right", "middle") or word.startswith("mods=")]
+        return pressed | self.ask(" ".join([f"up {pressed['x']} {pressed['y']}", *options]))
+
+    def ask(self, command: str) -> dict:
         assert self.process.stdin and self.process.stdout
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
@@ -157,7 +185,7 @@ def run(name: str, settings: dict, scenario, wavesrv: str) -> str:
         kit.pages = OwnPages.seen
         kit.config.mkdir(parents=True)
         # A shell without the settings of whoever runs this.
-        shell = {} if os.name == "nt" else {"term:localshellpath": "/bin/sh"}
+        shell = {"term:localshellpath": SH}
         # Wave's homepage is on the internet.
         common = {"telemetry:enabled": False, "app:confirmquit": False, "web:defaulturl": "about:blank"}
         (kit.config / "settings.json").write_text(json.dumps(common | shell | settings))
@@ -167,6 +195,8 @@ def run(name: str, settings: dict, scenario, wavesrv: str) -> str:
             # Another kind is a mistake in the scenario, and ends the whole check.
             if kit.app and kit.app.process.poll() is None:
                 kit.app.shot(f"{name}-failed")
+            for log in kit.home.rglob("waveapp.log"):
+                shutil.copy2(log, SHOTS / f"{name}-failed.log")
             return str(error) or "an assertion without a message"
         finally:
             if kit.app and kit.app.process.poll() is None:

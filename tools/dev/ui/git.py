@@ -10,10 +10,10 @@ import os
 import subprocess
 import threading
 
-from kit import Kit, wait_for
+from kit import BASH, Kit, wait_for
 
 # `wsh` needs a shell that Wave knows how to set up.
-SETTINGS: dict = {} if os.name == "nt" else {"term:localshellpath": "/bin/bash"}
+SETTINGS: dict = {"term:localshellpath": BASH}
 
 LOGIN = "Basic " + base64.b64encode(b"tester:not-a-secret").decode()
 

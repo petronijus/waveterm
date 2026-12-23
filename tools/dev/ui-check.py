@@ -18,6 +18,7 @@ Python >= 3.9, standard library only.
 from __future__ import annotations
 
 import importlib
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -39,7 +40,7 @@ def main() -> int:
         return 2
     subprocess.run(["cargo", "build", "--locked", "--features", "driver"], cwd=kit.ROOT, check=True)
     wavesrv = subprocess.run(
-        ["bash", kit.ROOT / "tools" / "dev" / "wavesrv-path.sh"], check=True, stdout=subprocess.PIPE, text=True
+        [kit.BASH, kit.ROOT / "tools" / "dev" / "wavesrv-path.sh"], check=True, stdout=subprocess.PIPE, text=True
     ).stdout.strip()
     kit.SHOTS.mkdir(parents=True, exist_ok=True)
 
@@ -56,4 +57,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and not sys.flags.utf8_mode:
+        # Python reads and writes in the system's old character set there.
+        sys.exit(subprocess.run([sys.executable, "-X", "utf8", *sys.argv]).returncode)
     sys.exit(main())

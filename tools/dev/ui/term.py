@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import time
 
-from kit import MAIN_KEY, App, Kit, wait_for
+from kit import BASH, MAIN_KEY, App, Kit, wait_for
 
 SETTINGS: dict = {
     "term:aliases": {"AtoRun": "echo expanded"},
@@ -35,7 +35,8 @@ def there(app: App, selector: str) -> bool:
 
 
 def look(kit: Kit, app: App) -> None:
-    (kit.home / "look").write_text(LOOK)
+    # `sh` would stumble over the line ends of Windows.
+    (kit.home / "look").write_bytes(LOOK.encode())
     app.run_in_shell("sh ~/look")
     app.do("wait 400")
     app.shot("term-look")
@@ -237,15 +238,14 @@ def flood(kit: Kit, app: App) -> None:
 
 
 def resident(app: App) -> float:
+    """Megabytes."""
     if os.name == "nt":
-        return 0
+        return int(ask_windows(app, "WorkingSet64")) / 2**20
     size = subprocess.run(["ps", "-o", "rss=", "-p", str(app.process.pid)], capture_output=True, text=True)
     return int(size.stdout) / 1024
 
 
 def idle(kit: Kit, app: App) -> None:
-    if os.name == "nt":
-        return
     app.do("wait 500")
     limit = 0.1
     # Without a GPU the last frames of what was before take a moment.
@@ -260,12 +260,20 @@ def idle(kit: Kit, app: App) -> None:
 
 
 def cpu(app: App) -> float:
-    """Seconds, as `ps` writes them: [[days-]hours:]minutes:seconds."""
+    """Seconds of work so far."""
+    if os.name == "nt":
+        return int(ask_windows(app, "TotalProcessorTime.Ticks")) / 10**7
+    # `ps` writes [[days-]hours:]minutes:seconds.
     time_used = subprocess.run(["ps", "-o", "time=", "-p", str(app.process.pid)], capture_output=True, text=True)
     seconds = 0.0
     for part in time_used.stdout.strip().replace("-", ":").split(":"):
         seconds = seconds * 60 + float(part)
     return seconds
+
+
+def ask_windows(app: App, what: str) -> str:
+    command = ["powershell", "-NoProfile", "-Command", f"(Get-Process -Id {app.process.pid}).{what}"]
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
 def ended(kit: Kit, app: App) -> None:
@@ -292,7 +300,7 @@ def ended(kit: Kit, app: App) -> None:
 
 def scenario(kit: Kit) -> None:
     settings = kit.config / "settings.json"
-    if bash := shutil.which("bash"):
+    if bash := BASH if os.name == "nt" else shutil.which("bash"):
         # Wave's shell integration knows this one, and not `sh`.
         settings.write_text(json.dumps(json.loads(settings.read_text()) | {"term:localshellpath": bash}))
     app = kit.start()

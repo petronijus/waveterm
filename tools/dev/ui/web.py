@@ -5,12 +5,11 @@ from __future__ import annotations
 
 import http.server
 import json
-import os
 import socket
 import threading
 from urllib.parse import urlsplit
 
-from kit import MAIN_KEY, Kit, wait_for
+from kit import BASH, MAIN_KEY, Kit, wait_for
 
 
 def unused_port() -> int:
@@ -21,10 +20,10 @@ def unused_port() -> int:
         return probe.getsockname()[1]
 
 
-SETTINGS: dict = {"web:defaultsearch": f"http://localhost:{unused_port()}/find?q={{query}}"}
-if os.name != "nt":
-    # One that Wave gives `wsh`.
-    SETTINGS["term:localshellpath"] = "/bin/bash"
+SETTINGS: dict = {
+    "web:defaultsearch": f"http://localhost:{unused_port()}/find?q={{query}}",
+    "term:localshellpath": BASH,
+}
 
 PAGES = {
     "/one": "<title>One</title><h1>First</h1><p>A needle, a <b>nee</b>dle and a NEEDLE.</p>"
