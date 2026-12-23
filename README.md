@@ -4,8 +4,8 @@ Terminals and web pages side by side in one native window: a rewrite of
 [Wave Terminal](https://github.com/wavetermdev/waveterm)'s interface in Rust,
 without Electron.
 
-**Status:** before the first release (2026-12-23). The interface of Wave is
-there: tabs, workspaces, terminals, files, editor, git, system graphs, web
+**Status:** 0.1.0 (2026-12-24) is the first release, for macOS on Apple silicon.
+The interface of Wave is there: tabs, workspaces, terminals, files, editor, git, system graphs, web
 pages, Wave AI, connections and settings. [`docs/parity/`](docs/parity/panes.md)
 compares it feature by feature. All checks pass on
 macOS and on Linux in a virtual display; the Windows code is only checked by the

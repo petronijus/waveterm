@@ -46,7 +46,7 @@ Wave: `emain/updater.ts`, `frontend/app/tab/updatebanner.tsx`. Here:
 | `autoupdate:enabled`, `autoupdate:installonquit` | `updater.ts` | different | a change counts at once, not after a restart. A signal that ends the app installs the update too |
 | `autoupdate:channel` | `updater.ts` | different | without the setting it follows the channel of its own version, and does not write it into the settings |
 | Never an older version | `updater.ts` | done | the signature covers the version too |
-| Downloads by itself | `updater.ts` | different | the whole package; electron-updater fetches only what changed, from 200 MB. These have 40 to 70 MB. Only in a build with a key, see the next line |
+| Downloads by itself | `updater.ts` | different | the whole package; electron-updater fetches only what changed, from 200 MB. Ours have about 110 MB. Only in a build with a key, see the next line |
 | The key that updates are signed with | – | done | ours, made with minisign; its public half is in `tools/package/update.pub`. Wave relies on the signature of the system instead |
 | "Downloading", "Update", "Installing" in the tab bar, with a hint | `updatebanner.tsx` | done | `UpdateBanner`, in the tab bar at the top and at the left |
 | System notification that opens the question | `updater.ts` | done | |
