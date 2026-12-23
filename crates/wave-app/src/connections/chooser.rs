@@ -24,6 +24,9 @@ const TEXT: Pixels = px(12.0);
 /// While it is open.
 pub struct Chooser {
     list: Entity<ListState<Choices>>,
+    /// Of the whole dialog: a press on a row takes the keyboard from the input
+    /// to the list, and that must not close it before the button is up.
+    focus: FocusHandle,
     /// Who had the keyboard.
     before: Option<FocusHandle>,
     _events: Vec<Subscription>,
@@ -65,8 +68,8 @@ impl PaneConnection {
         });
         self.load_names(&list, cx);
         let before = window.focused(cx);
-        let focus = list.focus_handle(cx);
-        window.focus(&focus, cx);
+        let focus = cx.focus_handle();
+        window.focus(&list.focus_handle(cx), cx);
         let events = vec![
             cx.on_focus_out(&focus, window, |this, _, _, cx| {
                 // Somebody else has the keyboard now, and keeps it.
@@ -83,7 +86,7 @@ impl PaneConnection {
                 }
             }),
         ];
-        self.chooser = Some(Chooser { list, before, _events: events });
+        self.chooser = Some(Chooser { list, focus, before, _events: events });
         cx.notify();
     }
 
@@ -140,13 +143,14 @@ impl PaneConnection {
     }
 
     pub(super) fn render_chooser(&self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let list = &self.chooser.as_ref()?.list;
+        let Chooser { list, focus, .. } = self.chooser.as_ref()?;
         let colors = Colors::get(cx);
         let close = cx.listener(|this, _: &MouseDownEvent, window, cx| this.close_chooser(window, cx));
         let backdrop = div().absolute().inset_0().occlude().on_mouse_down(MouseButton::Left, close);
         let room = self.size.width - 2.0 * GAP;
         let popup = div()
             .id("choose-connection")
+            .track_focus(focus)
             .test_support()
             .role(Role::Dialog)
             .aria_label("Choose a connection")
