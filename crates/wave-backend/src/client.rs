@@ -1,10 +1,12 @@
 //! Wave's RPC over the websocket of `wavesrv`.
 //!
 //! Two threads: one reads and hands out, and connects again when the
-//! connection breaks (`wavesrv` drops it when the computer sleeps); the other
-//! writes, so sending never waits for the network.
+//! connection breaks (`wavesrv` drops it when the computer sleeps, and a new
+//! `wavesrv` has other ports); the other writes, so sending never waits for the
+//! network.
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::marker::PhantomData;
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -24,8 +26,9 @@ use tungstenite::protocol::{Role, WebSocketConfig};
 use tungstenite::{Message, WebSocket};
 
 use crate::generated::{RpcMessage, SubscriptionRequest, WaveEvent, WaveFile};
+use crate::place::Place;
 
-const AUTH_HEADER: &str = "X-AuthKey";
+pub(crate) const AUTH_HEADER: &str = "X-AuthKey";
 const CONTROL_ROUTE: &str = "$control";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// `wavesrv` sends a ping every 10 s; without one the connection is dead.
@@ -61,6 +64,8 @@ pub enum RpcError {
 type Answer = Result<RpcMessage, RpcError>;
 type EventHandler = Arc<dyn Fn(&WaveEvent) + Send + Sync>;
 type ReconnectHandler = Arc<dyn Fn() + Send + Sync>;
+type CommandHandler = Arc<dyn Fn(Request) + Send + Sync>;
+type StartHandler = Arc<dyn Fn(bool) + Send + Sync>;
 
 struct Subscriber {
     event: String,
@@ -68,10 +73,20 @@ struct Subscriber {
     handler: EventHandler,
 }
 
+struct Command {
+    /// The address it is sent to; none for the client's own.
+    route: Option<String>,
+    name: String,
+    handler: CommandHandler,
+}
+
 #[derive(Default)]
 struct Subscribers {
     events: HashMap<u64, Subscriber>,
     reconnects: HashMap<u64, ReconnectHandler>,
+    commands: HashMap<u64, Command>,
+    /// With the block whose program they start.
+    starts: HashMap<u64, (String, StartHandler)>,
 }
 
 impl Subscribers {
@@ -92,13 +107,17 @@ impl Subscribers {
         }
         wanted.then_some(request)
     }
+
+    /// Whether the client has this address besides its own.
+    fn has_route(&self, route: &str) -> bool {
+        self.commands.values().any(|command| command.route.as_deref() == Some(route))
+    }
 }
 
 type Socket = WebSocket<TcpStream>;
 
-struct Shared {
-    websocket: SocketAddr,
-    web: SocketAddr,
+pub(crate) struct Shared {
+    place: Arc<Place>,
     auth_key: String,
     route: String,
     outgoing: Sender<String>,
@@ -109,6 +128,8 @@ struct Shared {
     subscribers: Mutex<Subscribers>,
     next_id: AtomicU64,
     closed: AtomicBool,
+    /// Nobody may wait for a lost connection any more, see [`Client::leave`].
+    leaving: AtomicBool,
     http: ureq::Agent,
 }
 
@@ -121,6 +142,7 @@ pub struct Client {
 
 /// For a handler of the client's own: a [`Client`] there would keep the
 /// connection open for ever.
+#[derive(Clone)]
 pub(crate) struct WeakClient {
     shared: Weak<Shared>,
     guard: Weak<CloseGuard>,
@@ -141,6 +163,8 @@ impl Drop for CloseGuard {
             let _ = socket.get_ref().shutdown(std::net::Shutdown::Both);
         }
         self.0.writer_ready.notify_all();
+        // Wakes a reader that waits for another wavesrv.
+        self.0.place.wake();
         // Wakes a writer that waits for something to send.
         let _ = self.0.outgoing.send(String::new());
     }
@@ -156,8 +180,17 @@ pub struct Subscription {
 impl Drop for Subscription {
     fn drop(&mut self) {
         let Some(shared) = self.shared.upgrade() else { return };
+        // Let go of the handler only after the lock: it may own a subscription.
+        let _command;
         let mut subscribers = shared.subscribers.lock();
+        _command = subscribers.commands.remove(&self.id);
+        if let Some(Command { route: Some(route), .. }) = &_command
+            && !subscribers.has_route(route)
+        {
+            shared.send(&announce("routeunannounce", route));
+        }
         subscribers.reconnects.remove(&self.id);
+        subscribers.starts.remove(&self.id);
         if let Some(gone) = subscribers.events.remove(&self.id) {
             shared.update_subscription(&subscribers, &gone.event);
         }
@@ -177,17 +210,11 @@ pub struct FileContent {
 impl Client {
     /// `route` is this client's address, for example `tab:<uuid>`; one address
     /// has one connection.
-    pub fn connect(
-        websocket: SocketAddr,
-        web: SocketAddr,
-        auth_key: String,
-        route: String,
-    ) -> Result<Self, ConnectError> {
+    pub(crate) fn connect(place: Arc<Place>, auth_key: String, route: String) -> Result<Self, ConnectError> {
         let (outgoing, queue) = channel();
         let http = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
         let shared = Arc::new(Shared {
-            websocket,
-            web,
+            place,
             auth_key,
             route,
             outgoing,
@@ -197,9 +224,11 @@ impl Client {
             subscribers: Mutex::default(),
             next_id: AtomicU64::new(1),
             closed: AtomicBool::new(false),
+            leaving: AtomicBool::new(false),
             http,
         });
         let reader = shared.open()?;
+        shared.place.add(&shared);
         start("rpc-write", {
             let shared = Arc::clone(&shared);
             move || shared.write_loop(&queue)
@@ -238,6 +267,31 @@ impl Client {
         Subscription { shared: Arc::downgrade(&self.shared), id }
     }
 
+    /// How many times `wavesrv` was started. Another number after a lost
+    /// connection is back means that the programs it ran are gone.
+    pub fn server_starts(&self) -> u64 {
+        self.shared.place.starts()
+    }
+
+    /// Waits while the connection is lost. False when it will not come back:
+    /// after [`Client::leave`].
+    pub fn wait_until_connected(&self) -> bool {
+        let shared = &self.shared;
+        let mut writer = shared.writer.lock();
+        while writer.is_none() && !shared.leaving.load(Ordering::Acquire) {
+            shared.writer_ready.wait(&mut writer);
+        }
+        writer.is_some()
+    }
+
+    /// The app quits: whoever waits for a lost connection stops waiting.
+    pub fn leave(&self) {
+        // Under the lock, or somebody may be about to wait and miss it.
+        let _writer = self.shared.writer.lock();
+        self.shared.leaving.store(true, Ordering::Release);
+        self.shared.writer_ready.notify_all();
+    }
+
     /// Calls `handler` after a lost connection is back. Events of the time
     /// between are gone.
     pub fn on_reconnect(&self, handler: impl Fn() + Send + Sync + 'static) -> Subscription {
@@ -246,13 +300,77 @@ impl Client {
         Subscription { shared: Arc::downgrade(&self.shared), id }
     }
 
+    /// Starts the program of a block's terminal in the size that the terminal
+    /// has, when it does not run; with `force` also instead of the one that
+    /// runs. Does nothing when no terminal shows the block, of this client or
+    /// another one of the same server.
+    pub fn start_terminal(&self, block: &str, force: bool) {
+        for client in self.shared.place.clients() {
+            let handlers: Vec<StartHandler> = {
+                let subscribers = client.subscribers.lock();
+                subscribers.starts.values().filter(|(name, _)| name == block).map(|(_, h)| Arc::clone(h)).collect()
+            };
+            handlers.iter().for_each(|handler| handler(force));
+        }
+    }
+
+    pub(crate) fn on_terminal_start(
+        &self,
+        block: &str,
+        handler: impl Fn(bool) + Send + Sync + 'static,
+    ) -> Subscription {
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
+        self.shared.subscribers.lock().starts.insert(id, (block.into(), Arc::new(handler)));
+        Subscription { shared: Arc::downgrade(&self.shared), id }
+    }
+
+    /// Answers a command that others send to this client's address. `handler`
+    /// runs on the connection's thread and must not wait there: the request may
+    /// be answered later, from anywhere.
+    pub fn serve(&self, command: &str, handler: impl Fn(Request) + Send + Sync + 'static) -> Subscription {
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
+        let command = Command { route: None, name: command.into(), handler: Arc::new(handler) };
+        self.shared.subscribers.lock().commands.insert(id, command);
+        Subscription { shared: Arc::downgrade(&self.shared), id }
+    }
+
+    /// Like [`Client::serve`], for a command sent to another address that this
+    /// client has as well, such as `feblock:<uuid>`, for as long as something
+    /// is served there.
+    pub fn serve_at(
+        &self,
+        route: &str,
+        command: &str,
+        handler: impl Fn(Request) + Send + Sync + 'static,
+    ) -> Subscription {
+        let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
+        let command = Command { route: Some(route.into()), name: command.into(), handler: Arc::new(handler) };
+        let mut subscribers = self.shared.subscribers.lock();
+        if !subscribers.has_route(route) {
+            self.shared.send(&announce("routeannounce", route));
+        }
+        subscribers.commands.insert(id, command);
+        Subscription { shared: Arc::downgrade(&self.shared), id }
+    }
+
+    /// Where `wavesrv` serves HTTP, and the key it wants.
+    pub(crate) fn web(&self) -> (SocketAddr, &str) {
+        (self.shared.place.addresses().web, &self.shared.auth_key)
+    }
+
+    /// Hands an event to the handlers of this client as if the server had sent
+    /// it, on this thread.
+    pub(crate) fn publish_here(&self, event: &WaveEvent) {
+        self.shared.hand_out(event);
+    }
+
     /// A file of a block, from `offset` on; none when there is no such file.
     pub fn read_file(&self, zone: &str, name: &str, offset: i64) -> Result<Option<FileContent>, RpcError> {
         let failed = |error: &dyn std::fmt::Display| RpcError::Remote(format!("{name} of {zone}: {error}"));
         let mut response = self
             .shared
             .http
-            .get(format!("http://{}/wave/file", self.shared.web))
+            .get(format!("http://{}/wave/file", self.shared.place.addresses().web))
             .query("zoneid", zone)
             .query("name", name)
             .query("offset", offset.to_string())
@@ -273,13 +391,48 @@ impl Client {
     }
 }
 
+/// The content of a file of this or another computer while it comes in, see
+/// [`Client::stream_file`]. Reading it waits.
+pub struct FileStream {
+    pub mime_type: String,
+    /// Of what follows, which is a part when a range was asked for.
+    pub length: Option<u64>,
+    /// `bytes 0-99/1000`, for a part.
+    pub content_range: Option<String>,
+    pub body: Box<dyn Read + Send>,
+}
+
 impl Client {
+    /// The file at a `wsh://` address, or the part of it that `range` names as
+    /// HTTP writes it: `bytes=0-99`.
+    pub fn stream_file(&self, uri: &str, range: Option<&str>) -> Result<FileStream, RpcError> {
+        let failed = |error: ureq::Error| RpcError::Remote(error.to_string());
+        let (web, auth_key) = self.web();
+        let request = self.shared.http.get(format!("http://{web}/wave/stream-file")).query("path", uri);
+        let request = request.header(AUTH_HEADER, auth_key);
+        let request = range.into_iter().fold(request, |request, range| request.header("Range", range));
+        // A film may play for hours.
+        let config = request.config().timeout_global(None).timeout_connect(Some(CONNECT_TIMEOUT));
+        let mut response = config.http_status_as_error(false).build().call().map_err(failed)?;
+        if !response.status().is_success() {
+            let text = response.body_mut().read_to_string().map_err(failed)?;
+            return Err(RpcError::Remote(text.trim().to_string()));
+        }
+        let header = |name: &str| Some(response.headers().get(name)?.to_str().ok()?.to_string());
+        Ok(FileStream {
+            mime_type: header("Content-Type").unwrap_or_default(),
+            length: header("Content-Length").and_then(|length| length.parse().ok()),
+            content_range: header("Content-Range"),
+            body: Box::new(response.into_body().into_reader()),
+        })
+    }
+
     pub(crate) fn post<T: DeserializeOwned>(&self, path: &str, body: &Value) -> Result<T, RpcError> {
         let failed = |error: ureq::Error| RpcError::Remote(format!("{path}: {error}"));
         let mut response = self
             .shared
             .http
-            .post(format!("http://{}{path}", self.shared.web))
+            .post(format!("http://{}{path}", self.shared.place.addresses().web))
             .header(AUTH_HEADER, &self.shared.auth_key)
             .header("Content-Type", "application/json")
             .send(body.to_string())
@@ -359,6 +512,33 @@ impl<'a> Caller<'a> {
     }
 }
 
+/// A command that somebody sent to this client, see [`Client::serve`].
+pub struct Request {
+    shared: Weak<Shared>,
+    id: String,
+    /// The address of who asks.
+    pub source: String,
+    pub data: Value,
+}
+
+impl Request {
+    /// Not answering lets the other side wait until its own time limit.
+    pub fn answer(&self, answer: Result<Value, String>) {
+        let Some(shared) = self.shared.upgrade().filter(|_| !self.id.is_empty()) else { return };
+        let (data, error) = match answer {
+            Ok(data) => (data, String::new()),
+            Err(error) => (Value::Null, error),
+        };
+        shared.send(&RpcMessage {
+            res_id: self.id.clone(),
+            source: shared.route.clone(),
+            data,
+            error,
+            ..Default::default()
+        });
+    }
+}
+
 /// The answers of a command that sends more than one. Waits for the next one;
 /// dropping it tells the server to stop.
 pub struct Stream<T> {
@@ -417,10 +597,11 @@ impl Shared {
     /// then lets the writer go on. Returns the reader's end.
     fn open(&self) -> Result<Socket, ConnectError> {
         let failed = |error: &dyn std::fmt::Display| ConnectError(error.to_string());
-        let stream = TcpStream::connect_timeout(&self.websocket, CONNECT_TIMEOUT).map_err(|error| failed(&error))?;
+        let websocket = self.place.addresses().websocket;
+        let stream = TcpStream::connect_timeout(&websocket, CONNECT_TIMEOUT).map_err(|error| failed(&error))?;
         stream.set_nodelay(true).map_err(|error| failed(&error))?;
         stream.set_read_timeout(Some(SILENCE_LIMIT)).map_err(|error| failed(&error))?;
-        let mut request = format!("ws://{}/ws?stableid={}", self.websocket, self.route)
+        let mut request = format!("ws://{websocket}/ws?stableid={}", self.route)
             .into_client_request()
             .map_err(|error| failed(&error))?;
         let key = self.auth_key.parse().map_err(|_| failed(&"the key is not a header value"))?;
@@ -433,19 +614,17 @@ impl Shared {
         // would answer websocket pings, but wavesrv sends its own kind.
         let stream = reader.get_ref().try_clone().map_err(|error| failed(&error))?;
         let mut writer = WebSocket::from_raw_socket(stream, Role::Client, Some(config));
-        let announce = RpcMessage {
-            command: "routeannounce".into(),
-            route: CONTROL_ROUTE.into(),
-            source: self.route.clone(),
-            data: json!(self.route),
-            ..Default::default()
-        };
         let subscribers = self.subscribers.lock();
+        let mut routes: Vec<&str> = subscribers.commands.values().filter_map(|it| it.route.as_deref()).collect();
+        routes.sort_unstable();
+        routes.dedup();
+        let routes = std::iter::once(self.route.as_str()).chain(routes);
+        let announcements = routes.map(|route| announce("routeannounce", route));
         let mut events: Vec<&str> = subscribers.events.values().map(|subscriber| subscriber.event.as_str()).collect();
         events.sort_unstable();
         events.dedup();
         let requests = events.iter().filter_map(|event| subscribers.request(event)).map(|r| self.subscribe_message(&r));
-        for message in std::iter::once(announce).chain(requests) {
+        for message in announcements.chain(requests) {
             writer.send(Message::text(envelope(&message))).map_err(|error| failed(&error))?;
         }
         *self.writer.lock() = Some(writer);
@@ -473,7 +652,8 @@ impl Shared {
             let mut delays =
                 RECONNECT_DELAYS.iter().chain(std::iter::repeat(&RECONNECT_DELAYS[RECONNECT_DELAYS.len() - 1]));
             reader = loop {
-                thread::sleep(*delays.next().expect("the last delay repeats"));
+                let delay = *delays.next().expect("the last delay repeats");
+                self.place.wait_for_server(delay, || self.is_closed());
                 if self.is_closed() {
                     return;
                 }
@@ -548,7 +728,7 @@ impl Shared {
         });
     }
 
-    fn receive(&self, text: &str) {
+    fn receive(self: &Arc<Self>, text: &str) {
         #[derive(Default, serde::Deserialize)]
         #[serde(default)]
         struct Incoming {
@@ -575,7 +755,7 @@ impl Shared {
         if message.command == "eventrecv" {
             self.receive_event(message.data);
         } else if !message.command.is_empty() {
-            self.refuse(&message);
+            self.receive_command(message);
         } else if !message.res_id.is_empty() {
             let answer = if message.error.is_empty() {
                 Ok(message.clone())
@@ -596,6 +776,10 @@ impl Shared {
                 return;
             }
         };
+        self.hand_out(&event);
+    }
+
+    fn hand_out(&self, event: &WaveEvent) {
         let wants = |subscriber: &&Subscriber| {
             subscriber.event == event.event
                 && subscriber.scope.as_ref().is_none_or(|scope| event.scopes.contains(scope))
@@ -604,20 +788,34 @@ impl Shared {
         let handlers: Vec<EventHandler> =
             self.subscribers.lock().events.values().filter(wants).map(|s| Arc::clone(&s.handler)).collect();
         for handler in handlers {
-            handler(&event);
+            handler(event);
         }
     }
 
-    /// This client offers no commands of its own.
-    fn refuse(&self, message: &RpcMessage) {
-        if !message.req_id.is_empty() {
-            self.send(&RpcMessage {
-                res_id: message.req_id.clone(),
-                source: self.route.clone(),
-                error: format!("command {:?} is not supported here", message.command),
-                ..Default::default()
-            });
+    fn receive_command(self: &Arc<Self>, message: RpcMessage) {
+        let handler = {
+            let subscribers = self.subscribers.lock();
+            let route = subscribers.has_route(&message.route).then_some(message.route.as_str());
+            let is_it = |it: &&Command| it.name == message.command && it.route.as_deref() == route;
+            subscribers.commands.values().find(is_it).map(|command| Arc::clone(&command.handler))
+        };
+        let RpcMessage { command, req_id: id, source, data, .. } = message;
+        let request = Request { shared: Arc::downgrade(self), id, source, data };
+        match handler {
+            Some(handler) => handler(request),
+            None => request.answer(Err(format!("command {command:?} is not supported here"))),
         }
+    }
+}
+
+/// Tells the server that an address is, or is no longer, at this connection.
+fn announce(command: &str, route: &str) -> RpcMessage {
+    RpcMessage {
+        command: command.into(),
+        route: CONTROL_ROUTE.into(),
+        source: route.into(),
+        data: json!(route),
+        ..Default::default()
     }
 }
 

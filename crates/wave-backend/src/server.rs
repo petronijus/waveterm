@@ -1,24 +1,45 @@
-//! `wavesrv` as a child process.
+//! `wavesrv` as a child process, started again when it ends by itself.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Sender, channel};
-use std::thread;
+use std::process::{ChildStdin, Command, Stdio};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use std::{fs, io};
 
+use parking_lot::{Condvar, Mutex};
+use serde_json::Value;
+use shared_child::SharedChild;
+
 use crate::client::{Client, ConnectError};
+use crate::place::{Addresses, Place};
 
 const START_LIMIT: Duration = Duration::from_secs(30);
 /// How long `wavesrv` gets to write its store before it is killed.
 const STOP_LIMIT: Duration = Duration::from_secs(5);
+/// How long the end of its log gets to arrive after it ended.
+const LOG_LIMIT: Duration = Duration::from_millis(500);
+/// Before each new start when it ends by itself. After the last one it is not
+/// started again unless the user wants it.
+const RESTART_DELAYS: [Duration; 5] = [
+    Duration::ZERO,
+    Duration::from_millis(500),
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(10),
+];
+/// Whoever ran this long gets all the attempts again.
+const STEADY: Duration = Duration::from_secs(60);
 /// How much of its log tells why it ended.
 const LAST_LINES: usize = 5;
 /// The line with which `wavesrv` says that it is ready.
 const READY: &str = "WAVESRV-ESTART";
+/// What it asks of the application follows this in a line of its log.
+const EVENT: &str = "WAVESRV-EVENT:";
 /// And the one that says that the data directory is in use.
 const LOCKED: &str = "error acquiring wave lock";
 const LOCK_RETRY_DELAY: Duration = Duration::from_millis(50);
@@ -48,30 +69,256 @@ pub struct ServerOptions {
     pub config: PathBuf,
 }
 
-/// A running `wavesrv`; dropping it ends it and the programs it runs.
+/// What a [`Server`] says after its start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServerEvent {
+    /// It ended by itself, for this reason, and is started again.
+    Ended(String),
+    /// It runs again. Its clients find it by themselves.
+    Restarted,
+    /// It keeps ending, see [`Connector::try_again`].
+    GaveUp(String),
+    /// `wavesrv` asks the application for some things in its log, not over the
+    /// RPC, for example `electron:newwindow`.
+    Asked { what: String, data: Value },
+}
+
+type EventHandler = Arc<dyn Fn(ServerEvent) + Send + Sync>;
+
+/// A running `wavesrv`; dropping it ends it and the programs it runs. One that
+/// ends by itself is started again.
 pub struct Server {
-    process: Child,
-    websocket: SocketAddr,
-    web: SocketAddr,
+    supervisor: Arc<Supervisor>,
+    watcher: Option<JoinHandle<()>>,
     version: String,
-    auth_key: String,
 }
 
 impl Server {
+    pub fn start(options: &ServerOptions) -> Result<Self, StartError> {
+        Self::start_watched(options, |_| {})
+    }
+
+    /// `on_event` runs on threads of the server, one of which reads its log: it
+    /// must not wait.
+    pub fn start_watched(
+        options: &ServerOptions,
+        on_event: impl Fn(ServerEvent) + Send + Sync + 'static,
+    ) -> Result<Self, StartError> {
+        Self::start_with(options, &RESTART_DELAYS, on_event)
+    }
+
+    fn start_with(
+        options: &ServerOptions,
+        restart_delays: &'static [Duration],
+        on_event: impl Fn(ServerEvent) + Send + Sync + 'static,
+    ) -> Result<Self, StartError> {
+        let supervisor = Arc::new(Supervisor {
+            options: options.clone(),
+            auth_key: uuid::Uuid::new_v4().to_string(),
+            place: Arc::default(),
+            restart_delays,
+            on_event: Arc::new(on_event),
+            state: Mutex::default(),
+            changed: Condvar::new(),
+        });
+        let running = supervisor.launch()?;
+        supervisor.place.set_up(running.addresses);
+        let version = running.version.clone();
+        let watcher = thread::Builder::new()
+            .name("wavesrv-watch".into())
+            .spawn({
+                let supervisor = Arc::clone(&supervisor);
+                move || supervisor.watch(running)
+            })
+            .expect("a thread for the watcher");
+        Ok(Self { supervisor, watcher: Some(watcher), version })
+    }
+
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    pub fn connect(&self, route: &str) -> Result<Client, ConnectError> {
+        self.connector().connect(route)
+    }
+
+    pub fn connector(&self) -> Connector {
+        Connector { supervisor: Arc::clone(&self.supervisor) }
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let process = {
+            let mut state = self.supervisor.state.lock();
+            state.is_stopping = true;
+            self.supervisor.changed.notify_all();
+            state.process.take()
+        };
+        if let Some(process) = process {
+            process.stop();
+        }
+        if let Some(watcher) = self.watcher.take() {
+            let _ = watcher.join();
+        }
+    }
+}
+
+/// Makes connections to a [`Server`] that somebody else keeps.
+#[derive(Clone)]
+pub struct Connector {
+    supervisor: Arc<Supervisor>,
+}
+
+impl Connector {
+    /// `route` is the client's address, for example `tab:<uuid>`; one address
+    /// has one connection.
+    pub fn connect(&self, route: &str) -> Result<Client, ConnectError> {
+        let supervisor = &self.supervisor;
+        Client::connect(Arc::clone(&supervisor.place), supervisor.auth_key.clone(), route.into())
+    }
+
+    /// Where `wavesrv` serves HTTP now, and the value of the `X-AuthKey` header
+    /// it wants. The key opens everything: it must never reach a web page.
+    pub fn web(&self) -> (SocketAddr, &str) {
+        (self.supervisor.place.addresses().web, &self.supervisor.auth_key)
+    }
+
+    /// Starts `wavesrv` again after [`ServerEvent::GaveUp`].
+    pub fn try_again(&self) {
+        self.supervisor.state.lock().is_retry_wanted = true;
+        self.supervisor.changed.notify_all();
+    }
+}
+
+/// `wavesrv` ends when its input does, so not even a crash here leaves it.
+struct Process {
+    child: Arc<SharedChild>,
+    input: Option<ChildStdin>,
+}
+
+impl Process {
+    fn stop(mut self) {
+        drop(self.input.take());
+        if matches!(self.child.wait_timeout(STOP_LIMIT), Ok(None)) {
+            tracing::warn!("wavesrv did not end by itself");
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+/// One that got ready.
+struct Running {
+    child: Arc<SharedChild>,
+    addresses: Addresses,
+    version: String,
+    log: Arc<Mutex<LogTail>>,
+    log_ended: Receiver<Result<String, String>>,
+}
+
+impl Running {
+    /// Returns why it ended.
+    fn wait(&self) -> String {
+        let status = match self.child.wait() {
+            Ok(status) => status,
+            Err(error) => return error.to_string(),
+        };
+        // The end of its log may still be on its way. A program that it left
+        // behind can hold the log open for ever.
+        let _ = self.log_ended.recv_timeout(LOG_LIMIT);
+        self.log.lock().reason(&status.to_string(), status.code())
+    }
+}
+
+#[derive(Default)]
+struct State {
+    process: Option<Process>,
+    is_stopping: bool,
+    is_retry_wanted: bool,
+}
+
+struct Supervisor {
+    options: ServerOptions,
+    auth_key: String,
+    place: Arc<Place>,
+    restart_delays: &'static [Duration],
+    on_event: EventHandler,
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+impl Supervisor {
+    fn watch(&self, mut running: Running) {
+        let on_event = &self.on_event;
+        let mut delays = self.restart_delays.iter();
+        loop {
+            let start = Instant::now();
+            let mut reason = running.wait();
+            self.place.set_down();
+            if self.state.lock().is_stopping {
+                return;
+            }
+            tracing::error!(reason, "wavesrv ended by itself");
+            on_event(ServerEvent::Ended(reason.clone()));
+            if start.elapsed() > STEADY {
+                delays = self.restart_delays.iter();
+            }
+            running = loop {
+                let go_on = match delays.next() {
+                    Some(delay) => self.pause(*delay),
+                    None => {
+                        self.state.lock().is_retry_wanted = false;
+                        on_event(ServerEvent::GaveUp(reason.clone()));
+                        delays = self.restart_delays.iter();
+                        self.wait_for_retry()
+                    }
+                };
+                if !go_on {
+                    return;
+                }
+                match self.launch() {
+                    Ok(running) => break running,
+                    Err(error) => reason = error.to_string(),
+                }
+                tracing::error!(reason, "wavesrv does not start again");
+            };
+            self.place.set_up(running.addresses);
+            on_event(ServerEvent::Restarted);
+        }
+    }
+
+    /// False when the server is no longer wanted.
+    fn pause(&self, delay: Duration) -> bool {
+        let limit = Instant::now() + delay;
+        let mut state = self.state.lock();
+        while !state.is_stopping && !self.changed.wait_until(&mut state, limit).timed_out() {}
+        !state.is_stopping
+    }
+
+    fn wait_for_retry(&self) -> bool {
+        let mut state = self.state.lock();
+        while !state.is_stopping && !state.is_retry_wanted {
+            self.changed.wait(&mut state);
+        }
+        !state.is_stopping
+    }
+
     /// Waits a while for an earlier `wavesrv` with the same data to end. After a
     /// crash of the app it may still be storing, and the lock can outlive the
     /// process by a moment, in a child that it was just starting.
-    pub fn start(options: &ServerOptions) -> Result<Self, StartError> {
+    fn launch(&self) -> Result<Running, StartError> {
         let limit = Instant::now() + STOP_LIMIT;
         loop {
-            match Self::try_start(options) {
-                Err(StartError::Busy(_)) if Instant::now() < limit => thread::sleep(LOCK_RETRY_DELAY),
+            match self.try_launch() {
+                Err(StartError::Busy(_)) if Instant::now() < limit && self.pause(LOCK_RETRY_DELAY) => {}
                 result => return result,
             }
         }
     }
 
-    fn try_start(options: &ServerOptions) -> Result<Self, StartError> {
+    fn try_launch(&self) -> Result<Running, StartError> {
+        let options = &self.options;
         let failed = |path: &Path| {
             let path = path.to_path_buf();
             move |error| StartError::File { path, error }
@@ -86,7 +333,6 @@ impl Server {
             Err(error) => return Err(failed(&settings)(error)),
         }
 
-        let auth_key = uuid::Uuid::new_v4().to_string();
         let app = options.program.parent().and_then(Path::parent).unwrap_or(Path::new("."));
         let mut command = Command::new(&options.program);
         // When this app was itself started from a Wave terminal.
@@ -100,10 +346,10 @@ impl Server {
             .env("WAVETERM_RESOURCES_PATH", app)
             .env("WAVETERM_DATA_HOME", &options.data)
             .env("WAVETERM_CONFIG_HOME", &options.config)
-            .env("WAVETERM_AUTH_KEY", &auth_key)
+            .env("WAVETERM_AUTH_KEY", &self.auth_key)
+            .env("WAVETERM_ELECTRONEXECPATH", crate::node::path())
             .env("WAVETERM_NOPING", "1")
             .current_dir(&options.data)
-            // It ends when its input does, so not even a crash here leaves it.
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -113,85 +359,130 @@ impl Server {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut process = command.spawn().map_err(failed(&options.program))?;
+        let child = Arc::new(SharedChild::spawn(&mut command).map_err(failed(&options.program))?);
+        let log = Arc::new(Mutex::new(LogTail::default()));
+        let (sender, lines) = channel();
+        read_log(child.take_stdout().expect("piped above"), None, Arc::default(), Arc::clone(&self.on_event));
+        read_log(child.take_stderr().expect("piped above"), Some(sender), Arc::clone(&log), Arc::clone(&self.on_event));
 
-        let (ready, started) = channel();
-        log(process.stdout.take().expect("piped above"), None);
-        log(process.stderr.take().expect("piped above"), Some(ready));
-        // From here on dropping it stops the process.
-        let unknown = SocketAddr::from(([127, 0, 0, 1], 0));
-        let mut server = Self { process, websocket: unknown, web: unknown, version: String::new(), auth_key };
-        let line = started
-            .recv_timeout(START_LIMIT)
-            .unwrap_or_else(|_| Err("it did not get ready in time".into()))
-            .map_err(|log| match log.contains(LOCKED) {
-                true => StartError::Busy(options.data.clone()),
-                false => StartError::Failed(log),
-            })?;
-        (server.websocket, server.web, server.version) =
-            parse_ready(&line).ok_or_else(|| StartError::Failed(format!("unexpected line: {line}")))?;
-        tracing::info!(version = server.version, "wavesrv is ready");
-        Ok(server)
-    }
+        let process = Process { input: child.take_stdin(), child: Arc::clone(&child) };
+        // Whoever stops the server meanwhile must find the process.
+        let unwanted = {
+            let mut state = self.state.lock();
+            match state.is_stopping {
+                true => Some(process),
+                false => state.process.replace(process),
+            }
+        };
+        if let Some(process) = unwanted {
+            process.stop();
+        }
 
-    pub fn version(&self) -> &str {
-        &self.version
-    }
-
-    /// `route` is the client's address, for example `tab:<uuid>`.
-    pub fn connect(&self, route: &str) -> Result<Client, ConnectError> {
-        Client::connect(self.websocket, self.web, self.auth_key.clone(), route.into())
+        let line = lines.recv_timeout(START_LIMIT).unwrap_or_else(|_| Err("it did not get ready in time".into()));
+        let ready = match &line {
+            Ok(line) => parse_ready(line).ok_or_else(|| StartError::Failed(format!("unexpected line: {line}"))),
+            Err(log) if log.contains(LOCKED) => Err(StartError::Busy(options.data.clone())),
+            Err(log) => Err(StartError::Failed(log.clone())),
+        };
+        match ready {
+            Ok((addresses, version)) => {
+                tracing::info!(version, "wavesrv is ready");
+                Ok(Running { child, addresses, version, log, log_ended: lines })
+            }
+            Err(error) => {
+                let process = self.state.lock().process.take();
+                if let Some(process) = process {
+                    process.stop();
+                }
+                Err(error)
+            }
+        }
     }
 }
 
-impl Drop for Server {
-    fn drop(&mut self) {
-        drop(self.process.stdin.take());
-        let limit = Instant::now() + STOP_LIMIT;
-        while Instant::now() < limit {
-            match self.process.try_wait() {
-                Ok(None) => thread::sleep(Duration::from_millis(10)),
-                _ => return,
-            }
+/// The end of what `wavesrv` said.
+#[derive(Default)]
+struct LogTail {
+    last: VecDeque<String>,
+    /// Go's own words when a program crashes; its stacks follow.
+    crash: Option<String>,
+}
+
+impl LogTail {
+    fn push(&mut self, line: &str) {
+        if self.crash.is_none() && ["panic: ", "fatal error: "].iter().any(|start| line.starts_with(start)) {
+            self.crash = Some(line.into());
         }
-        tracing::warn!("wavesrv did not end by itself");
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        self.last.push_back(line.into());
+        if self.last.len() > LAST_LINES {
+            self.last.pop_front();
+        }
     }
+
+    fn text(&self) -> String {
+        self.last.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Its last line says something only when it ended with an error of its own.
+    fn reason(&self, status: &str, code: Option<i32>) -> String {
+        let line = match code {
+            Some(0) | None => self.crash.as_ref(),
+            Some(_) => self.crash.as_ref().or(self.last.back()),
+        };
+        line.map_or_else(|| status.into(), |line| format!("{status}: {line}"))
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Asked {
+    eventtype: String,
+    #[serde(default)]
+    data: Value,
 }
 
 /// Reads the output to its end, or `wavesrv` would stop on a full pipe. Sends
-/// the line that says it is ready, or the last ones when it ends before that.
-fn log(output: impl Read + Send + 'static, mut ready: Option<Sender<Result<String, String>>>) {
+/// the line that says it is ready, or the last ones when it ends before that;
+/// the channel closes with the log.
+fn read_log(
+    output: impl Read + Send + 'static,
+    listener: Option<Sender<Result<String, String>>>,
+    tail: Arc<Mutex<LogTail>>,
+    on_event: EventHandler,
+) {
     let body = move || {
-        let mut last = VecDeque::new();
+        let mut is_ready = false;
         for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
             let line = String::from_utf8_lossy(&line);
-            if line.starts_with(READY)
-                && let Some(ready) = ready.take()
+            if !is_ready
+                && line.starts_with(READY)
+                && let Some(listener) = &listener
             {
-                let _ = ready.send(Ok(line.into_owned()));
+                is_ready = true;
+                let _ = listener.send(Ok(line.into_owned()));
+                continue;
+            }
+            if let Some(event) = line.strip_prefix(EVENT) {
+                match serde_json::from_str::<Asked>(event) {
+                    Ok(Asked { eventtype, data }) => on_event(ServerEvent::Asked { what: eventtype, data }),
+                    Err(error) => tracing::warn!(%error, "unreadable event"),
+                }
                 continue;
             }
             tracing::debug!(target: "wavesrv", "{line}");
-            if ready.is_some() {
-                last.push_back(line.into_owned());
-                if last.len() > LAST_LINES {
-                    last.pop_front();
-                }
-            }
+            tail.lock().push(&line);
         }
-        if let Some(ready) = ready {
-            let _ = ready.send(Err(Vec::from(last).join("\n")));
+        if let Some(listener) = listener.filter(|_| !is_ready) {
+            let _ = listener.send(Err(tail.lock().text()));
         }
     };
     thread::Builder::new().name("wavesrv-log".into()).spawn(body).expect("a thread for the log");
 }
 
 /// `WAVESRV-ESTART ws:<address> web:<address> version:<version> buildtime:<n>`
-fn parse_ready(line: &str) -> Option<(SocketAddr, SocketAddr, String)> {
+fn parse_ready(line: &str) -> Option<(Addresses, String)> {
     let field = |name: &str| line.split_whitespace().find_map(|word| word.strip_prefix(name));
-    Some((field("ws:")?.parse().ok()?, field("web:")?.parse().ok()?, field("version:")?.to_string()))
+    let addresses = Addresses { websocket: field("ws:")?.parse().ok()?, web: field("web:")?.parse().ok()? };
+    Some((addresses, field("version:")?.to_string()))
 }
 
 #[cfg(test)]
@@ -201,8 +492,50 @@ mod tests {
     #[test]
     fn the_ready_line_gives_addresses_and_version() {
         let line = "WAVESRV-ESTART ws:127.0.0.1:61520 web:127.0.0.1:61519 version:0.14.6-pj.34 buildtime:202612221012";
-        let (websocket, web, version) = parse_ready(line).unwrap();
+        let (Addresses { websocket, web }, version) = parse_ready(line).unwrap();
         assert_eq!((websocket.port(), web.port(), version.as_str()), (61520, 61519, "0.14.6-pj.34"));
         assert!(parse_ready("WAVESRV-ESTART ws:").is_none());
+    }
+
+    #[test]
+    fn a_crash_tells_why_and_an_order_to_end_does_not() {
+        let mut log = LogTail::default();
+        log.push("2026/12/23 10:00:00 serving");
+        assert_eq!(log.reason("signal: 9 (SIGKILL)", None), "signal: 9 (SIGKILL)");
+        assert_eq!(log.reason("exit status: 1", Some(1)), "exit status: 1: 2026/12/23 10:00:00 serving");
+        log.push("panic: out of cheese");
+        for line in 0..2 * LAST_LINES {
+            log.push(&format!("goroutine {line}"));
+        }
+        assert_eq!(log.reason("exit status: 2", Some(2)), "exit status: 2: panic: out of cheese");
+        assert_eq!(log.last.len(), LAST_LINES);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_that_keeps_ending_is_started_again_until_it_is_hopeless() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let program = directory.path().join("wavesrv");
+        let script =
+            "#!/bin/sh\necho 'WAVESRV-ESTART ws:127.0.0.1:1 web:127.0.0.1:2 version:1' >&2\necho no luck >&2\nexit 7\n";
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let options =
+            ServerOptions { program, data: directory.path().join("data"), config: directory.path().join("config") };
+        let (sender, events) = channel();
+        let on_event = move |event| {
+            let _ = sender.send(event);
+        };
+        let server = Server::start_with(&options, &[Duration::ZERO; 2], on_event).unwrap();
+        let ended = ServerEvent::Ended("exit status: 7: no luck".into());
+        let next = || events.recv_timeout(Duration::from_secs(10)).unwrap();
+        for _ in 0..2 {
+            assert_eq!((next(), next()), (ended.clone(), ServerEvent::Restarted));
+        }
+        assert_eq!((next(), next()), (ended.clone(), ServerEvent::GaveUp("exit status: 7: no luck".into())));
+        server.connector().try_again();
+        assert_eq!((next(), next()), (ServerEvent::Restarted, ended));
     }
 }

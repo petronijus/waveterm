@@ -13,32 +13,112 @@ wave-backend = { path = "crates/wave-backend" }
 wave-term = { path = "crates/wave-term" }
 
 # GPUI with its component library; gpui-webview hosts the system web view.
-gpui-kit = "1.1.0"
+gpui-kit = { version = "1.1.0", features = ["tree-sitter-languages"] }
 gpui-webview = "1.1.0"
 # The version gpui-webview builds on; its API takes wry's own types.
-wry = "0.57.3"
+# `devtools` lets a release build open the inspector, as Wave does.
+wry = { version = "0.57.3", features = ["devtools"] }
 
 # From git until a release carries the Ghostty that builds with Zig 0.17
 # (crates.io's 0.2.2 needs Zig 0.15). Kanso-term pins the same revision.
-libghostty-vt = { git = "https://github.com/uzaaft/libghostty-rs", rev = "9ede35b8ea94a55ed3608408d67e102883129f1e" }
+libghostty-vt = { git = "https://github.com/uzaaft/libghostty-rs", rev = "9ede35b8ea94a55ed3608408d67e102883129f1e", features = ["png"] }
 # A PTY on macOS and Linux, ConPTY on Windows.
 portable-pty = "0.9.0"
 
-# wavesrv listens on this computer only, so neither needs TLS.
+# wavesrv listens on this computer only, so neither needs TLS there. The app
+# asks GitHub for its updates and release notes, with rustls on ring.
 tungstenite = "0.30"
 ureq = { version = "3.6", default-features = false }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+
+# Updates are signed with minisign.
+minisign-verify = "0.3"
+semver = "1.0"
+# The icon and the version of the program on Windows.
+winresource = { version = "0.1", default-features = false }
+
+# The types in which the editor takes completions, hovers and diagnostics.
+lsp-types = "0.97"
+# Seals the secrets; the key is in the system's keychain.
+ring = "0.17.14"
+# Colours of Wave's configuration, which are CSS.
+csscolorparser = { version = "0.9", default-features = false, features = ["std", "named-colors"] }
+
+# A second start of the app asks the first one for a window. Rust's own library
+# has these sockets only for Unix.
+uds_windows = "1.2"
+signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
+# Hides and moves the window of the global hotkey.
+x11rb = { version = "0.13", features = ["randr"] }
+# The shortcut that shows the app while another one has the keyboard.
+global-hotkey = "0.11"
+regex = "1.13"
+
+# The versions GPUI builds on.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false }
+objc2-core-foundation = { version = "0.3", default-features = false }
+objc2-core-graphics = { version = "0.3", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false }
+objc2-screen-capture-kit = { version = "0.3", default-features = false }
+objc2-user-notifications = "0.3"
+# The editor's help: syntax trees, of the version GPUI Kit builds on, with the
+# two grammars it does not bring, and formatters. raffia, malva's parser, also
+# finds the mistakes in style sheets; its version is malva's.
+tree-sitter = "0.27.3"
+tree-sitter-less = "1.0"
+tree-sitter-scss = "1.0"
+dprint-plugin-typescript = "0.104.2"
+malva = "0.16.2"
+markup_fmt = "0.28"
+pretty_yaml = "0.6"
+raffia = "0.13"
+# Documents: tables, headings, diagrams, formulas and differences.
+csv = "1.4"
+markdown = "1.0"
+mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-svg = { version = "0.1.16", features = ["embed-fonts"] }
+similar = "3.3"
+# The search of the editor, whose expressions may look around as Monaco's do.
+fancy-regex = "0.20"
 
 anyhow = "1.0"
+block2 = "0.6"
+blocking = "1.7"
 base64 = "0.23"
 futures = "0.3"
+gethostname = "1.1"
+# Tells when the computer gets an address, on all three systems.
+if-watch = { version = "3.2.2", features = ["smol"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
+# Only for the local time of day; GPUI Kit brings it along anyway.
+jiff = "1.1"
+memchr = "2.8"
 parking_lot = "0.12.5"
+percent-encoding = "2.3"
+raw-window-handle = "0.6"
+rust-embed = "8.14"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+# Waiting for a child on one thread while another one may have to kill it.
+shared_child = { version = "1.1", features = ["timeout"] }
 tempfile = "3.27"
 thiserror = "2.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-uuid = { version = "1.29", features = ["v4"] }
+url = "2.5"
+uuid = { version = "1.29", features = ["v4", "v7"] }
+# Google's encoder: the one of `image` keeps every pixel, so photographs grow.
+webp = { version = "0.3", default-features = false }
+
+# What `wry` leaves out of the system's web views; the versions are its own.
+gtk = "0.18"
+objc2-web-kit = "0.3"
+webkit2gtk = { version = "2.0", features = ["v2_38"] }
+webview2-com = "0.39"
+windows = "0.62"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

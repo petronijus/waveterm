@@ -1,20 +1,64 @@
 //! waveterm-next: terminals and web pages side by side in one native window.
 
-mod backend;
-mod browser;
-mod layout;
-mod terminal;
-mod workspace;
+// A release build on Windows opens no console beside its window.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use gpui_kit::component::{Theme, ThemeMode, TitleBar};
-use gpui_kit::prelude::*;
+mod aipanel;
+mod appclient;
+mod appmenu;
+mod assets;
+mod backend;
+mod background;
+mod badges;
+mod builder;
+mod capture;
+mod changelog;
+mod connections;
+mod dialogs;
+mod files;
+mod hotkey;
+mod http;
+mod icons;
+mod instance;
+mod keys;
+mod layout;
+mod logging;
+mod markdown;
+mod menu;
+mod notify;
+mod onboarding;
+mod open;
+mod package;
+mod pane;
+mod picture;
+mod placement;
+mod sidebar;
+mod signals;
+mod state;
+mod suggestions;
+mod summon;
+mod syncmenu;
+mod tab;
+mod tabbar;
+mod tabclient;
+mod theme;
+mod updater;
+mod vault;
+mod views;
+mod webhost;
+mod window;
+mod windows;
+mod workspaces;
+mod zoom;
+
 use gpui_kit::*;
 
-use crate::workspace::Workspace;
+use crate::aipanel::NewChat;
+use crate::instance::Claim;
+use crate::state::AppState;
+use crate::updater::Updater;
 
-gpui_kit::actions!([
-    Copy, Paste, SplitRight, SplitDown, NewBrowser, ClosePane, FocusLeft, FocusRight, FocusUp, FocusDown, Quit,
-]);
+gpui_kit::actions!([Copy, Paste, Quit]);
 
 #[cfg(target_os = "macos")]
 macro_rules! main_key {
@@ -41,23 +85,17 @@ macro_rules! edit_key {
     };
 }
 
-/// Wave's own shortcuts: Command on macOS, Alt elsewhere, where the terminal
-/// needs Control for itself.
+/// The keys that are not in Wave's configuration; those are in [`keys`].
 fn key_bindings() -> Vec<KeyBinding> {
-    const PANES: Option<&str> = Some("Workspace");
     const TERMINAL: Option<&str> = Some("Terminal");
-    vec![
-        KeyBinding::new(main_key!("d"), SplitRight, PANES),
-        KeyBinding::new(main_key!("shift-d"), SplitDown, PANES),
-        KeyBinding::new(main_key!("b"), NewBrowser, PANES),
-        KeyBinding::new(main_key!("w"), ClosePane, PANES),
-        KeyBinding::new("ctrl-shift-left", FocusLeft, PANES),
-        KeyBinding::new("ctrl-shift-right", FocusRight, PANES),
-        KeyBinding::new("ctrl-shift-up", FocusUp, PANES),
-        KeyBinding::new("ctrl-shift-down", FocusDown, PANES),
+    let mut keys = vec![
         KeyBinding::new(edit_key!("c"), Copy, TERMINAL),
         KeyBinding::new(edit_key!("v"), Paste, TERMINAL),
+        KeyBinding::new(main_key!("k"), NewChat, None),
+        // It clears a terminal.
+        KeyBinding::new(main_key!("k"), NoAction {}, TERMINAL),
         KeyBinding::new(main_key!("q"), Quit, None),
+        KeyBinding::new(main_key!("s"), views::SaveConfig, Some("Config")),
         // GPUI Kit binds these for every window (next control, copy, context
         // menu); in a terminal they belong to the program. Its plain Ctrl-C
         // exists only on Linux and Windows.
@@ -65,26 +103,9 @@ fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("shift-tab", NoAction {}, TERMINAL),
         KeyBinding::new("ctrl-c", NoAction {}, TERMINAL),
         KeyBinding::new("shift-f10", NoAction {}, TERMINAL),
-    ]
-}
-
-/// On macOS the menu is also what makes the shortcuts work while a web page
-/// has the keyboard.
-fn menus() -> Vec<Menu> {
-    vec![
-        Menu::new("waveterm-next").items([MenuItem::action("Quit waveterm-next", Quit)]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Copy", Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", Paste, OsAction::Paste),
-        ]),
-        Menu::new("Pane").items([
-            MenuItem::action("Split Right", SplitRight),
-            MenuItem::action("Split Down", SplitDown),
-            MenuItem::action("New Browser", NewBrowser),
-            MenuItem::separator(),
-            MenuItem::action("Close Pane", ClosePane),
-        ]),
-    ]
+    ];
+    keys.extend(appmenu::key_bindings());
+    keys
 }
 
 /// GPUI's web views need X11 on Linux, or XWayland in a Wayland session.
@@ -95,37 +116,64 @@ fn application() -> Application {
     gpui_kit::application()
 }
 
-fn main() {
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
-    application().run(|cx| {
+/// Another copy has the data and does not answer. Without that one's log, as
+/// two cannot write it.
+fn refuse() {
+    let text = format!("{} runs already, but does not answer. End it and try again.", package::NAME);
+    eprintln!("{text}");
+    application().with_assets(assets::Assets).run(move |cx| {
         gpui_kit::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
-        cx.bind_keys(key_bindings());
-        cx.on_action(|_: &Quit, cx| {
-            // The windows first, as ending wavesrv takes a moment. The last
-            // one ends the app. Later, as this comes from a window that is
-            // still busy with the key.
-            cx.defer(|cx| {
-                for window in cx.windows() {
-                    let _ = window.update(cx, |_, window, _| window.remove_window());
-                }
-            });
+        theme::start(cx);
+        cx.bind_keys([KeyBinding::new(main_key!("q"), Quit, None)]);
+        cx.on_action(|_: &Quit, _| std::process::exit(1));
+        cx.on_window_closed(|_, _| std::process::exit(1)).detach();
+        windows::show_problem(text.into(), cx);
+    });
+}
+
+fn main() {
+    if std::env::args().nth(1).is_some_and(|argument| argument == "--version") {
+        return println!("{} {}", package::NAME, package::VERSION);
+    }
+    let data = backend::data_directory();
+    let instance = match data.as_ref().map(|data| instance::claim(data, instance::PATIENCE)) {
+        Ok(Claim::First(instance)) => Some(instance),
+        Ok(Claim::Handed) => return,
+        Ok(Claim::Silent) => return refuse(),
+        // There is nothing to share. The backend says what is wrong.
+        Err(_) => None,
+    };
+    let data = data.unwrap_or_default();
+    logging::start(&data);
+    let app = application().with_assets(assets::Assets);
+    app.on_reopen(windows::reopen);
+    let (sender, addresses) = futures::channel::mpsc::unbounded();
+    app.on_open_urls(move |addresses| {
+        let _ = sender.unbounded_send(addresses);
+    });
+    app.run(move |cx| {
+        cx.set_app_identity(package::ID, package::NAME);
+        gpui_kit::init(cx);
+        signals::start(cx);
+        http::init(cx);
+        menu::init(cx);
+        AppState::start(cx);
+        Updater::start(&data, cx);
+        cx.on_system_notification_response(|response, cx| {
+            updater::on_notification(&response, cx);
+            notify::on_response(&response, cx);
         });
-        cx.set_menus(menus());
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(None, size(px(1200.0), px(760.0)), cx)),
-            ..TitleBar::window_options()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Workspace::new(window, cx))).detach_and_log_err(cx);
-        cx.activate(true);
+        keys::init(cx);
+        cx.bind_keys(key_bindings());
+        cx.bind_keys(views::preview::key_bindings());
+        views::init(cx);
+        builder::init(cx);
+        cx.on_action(|_: &Quit, cx| windows::quit(cx));
+        appmenu::init(cx);
+        windows::init(cx);
+        if let Some(instance) = instance {
+            instance.serve(cx);
+        }
+        open::start(addresses, cx);
     });
 }

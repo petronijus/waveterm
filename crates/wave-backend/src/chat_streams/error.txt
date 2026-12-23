@@ -1,0 +1,1 @@
+Failed to post message: failed to stream openai-chat chat: API returned status 429: {"error": {"message": "The fake quota is used up", "type": "insufficient_quota"}}

@@ -41,6 +41,13 @@ impl Running {
         Self { session: Session::spawn(options, notify).expect("the program starts"), events, seen: RefCell::default() }
     }
 
+    #[cfg(unix)]
+    fn key(&self, input: &wave_term::KeyInput) {
+        let bytes = self.session.key_bytes(input);
+        assert!(!bytes.is_empty(), "{input:?} means something");
+        self.session.send(bytes);
+    }
+
     fn wait_for_text(&self, wanted: &str) -> String {
         let deadline = Instant::now() + PATIENCE;
         loop {
@@ -106,9 +113,9 @@ mod unix {
         let running = Running::shell("read line; echo \"got <$line>\"; sleep 5");
         for key in ["w", "a", "v", "e"] {
             let input = KeyInput { key: key.into(), text: Some(key.into()), ..Default::default() };
-            assert!(running.session.key(&input));
+            running.key(&input);
         }
-        assert!(running.session.key(&KeyInput { key: "enter".into(), ..Default::default() }));
+        running.key(&KeyInput { key: "enter".into(), ..Default::default() });
         running.wait_for_text("got <wave>");
     }
 
@@ -117,7 +124,7 @@ mod unix {
         let running = Running::shell("trap 'echo interrupted; exit 0' INT; echo ready; while :; do sleep 0.1; done");
         running.wait_for_text("ready");
         let modifiers = Modifiers { ctrl: true, ..Default::default() };
-        running.session.key(&KeyInput { key: "c".into(), modifiers, ..Default::default() });
+        running.key(&KeyInput { key: "c".into(), modifiers, ..Default::default() });
         running.wait_for_text("interrupted");
     }
 
@@ -125,8 +132,8 @@ mod unix {
     fn shifted_letters_are_typed_as_text() {
         let running = Running::shell("read line; echo \"got <$line>\"; sleep 5");
         let modifiers = Modifiers { shift: true, ..Default::default() };
-        running.session.key(&KeyInput { key: "w".into(), text: Some("W".into()), modifiers, repeat: false });
-        running.session.key(&KeyInput { key: "enter".into(), ..Default::default() });
+        running.key(&KeyInput { key: "w".into(), text: Some("W".into()), modifiers, repeat: false });
+        running.key(&KeyInput { key: "enter".into(), ..Default::default() });
         running.wait_for_text("got <W>");
     }
 
@@ -137,7 +144,7 @@ mod unix {
         );
         running.wait_for_text("ready");
         let modifiers = Modifiers { alt: true, ..Default::default() };
-        running.session.key(&KeyInput { key: "f".into(), text: Some("f".into()), modifiers, repeat: false });
+        running.key(&KeyInput { key: "f".into(), text: Some("f".into()), modifiers, repeat: false });
         running.wait_for_text("1b 66");
     }
 
@@ -167,7 +174,7 @@ mod unix {
         let running = Running::shell("echo first; read _; echo second; sleep 5");
         running.wait_for_text("first");
         let before = running.session.screen();
-        running.session.key(&KeyInput { key: "enter".into(), ..Default::default() });
+        running.key(&KeyInput { key: "enter".into(), ..Default::default() });
         running.wait_for_text("second");
         let after = running.session.screen();
         assert!(Arc::ptr_eq(&before.rows[0], &after.rows[0]));
@@ -205,10 +212,10 @@ mod unix {
         running.wait_for_text("line49");
         running.session.scroll(20);
         let back = running.session.screen();
-        assert_eq!(back.scrolled_back, 20);
+        assert_eq!(back.scrolled_back(), 20);
         assert!(!back.text().contains("line49"));
-        running.session.key(&KeyInput { key: "x".into(), text: Some("x".into()), ..Default::default() });
+        running.key(&KeyInput { key: "x".into(), text: Some("x".into()), ..Default::default() });
         running.wait_for_text("line49");
-        assert_eq!(running.session.screen().scrolled_back, 0);
+        assert_eq!(running.session.screen().scrolled_back(), 0);
     }
 }

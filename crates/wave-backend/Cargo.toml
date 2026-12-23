@@ -12,6 +12,7 @@ base64.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+shared_child.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tungstenite.workspace = true

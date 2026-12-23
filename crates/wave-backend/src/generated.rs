@@ -3445,6 +3445,7 @@ pub struct WSFileEventData {
     #[serde(rename = "fileop")]
     pub file_op: String,
     pub data64: String,
+    pub offset: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

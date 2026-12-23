@@ -1,0 +1,114 @@
+: stream-start
+
+data: {"messageId":"90fb1f44-f83b-408d-ac75-100f73b78e2a","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-start"}
+
+data: {"delta":"##","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" Free","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" disk","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" space\n\nThe","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" volume","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" `/`","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" is","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" **81%","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" full**.","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" The","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" largest","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" directories:\n\n|","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" Directory","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" Size","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |\n|","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" ---","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" ---","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |\n|","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" `~/Library/Caches`","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" 12","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" GB","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |\n|","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" `~/Downloads`","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" 8.4","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" GB","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |\n\n1.","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" Look","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" at","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" what","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" is","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" there:\n\n```bash\ndu","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" -sh","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" ~/Library/Caches/*","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" sort","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" -h","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" |","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" tail","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" -5\n```\n\n2.","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" Then","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" remove","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" what","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" [Homebrew](https://brew.sh)","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" left","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"delta":" behind.\n","id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-delta"}
+
+data: {"id":"aab1b00a-c2f2-4e87-ae2e-37e0ce3f28a7","type":"text-end"}
+
+data: {"type":"finish-step"}
+
+data: {"type":"finish"}
+
+data: [DONE]
+

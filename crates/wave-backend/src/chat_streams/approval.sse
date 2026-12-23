@@ -1,0 +1,30 @@
+: stream-start
+
+data: {"messageId":"ea8db15e-42e1-469c-bd43-8347ef87e468","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"id":"715b744e-18cc-4505-b5cf-fb0049dbc0b0","type":"text-start"}
+
+data: {"delta":"I","id":"715b744e-18cc-4505-b5cf-fb0049dbc0b0","type":"text-delta"}
+
+data: {"delta":" need","id":"715b744e-18cc-4505-b5cf-fb0049dbc0b0","type":"text-delta"}
+
+data: {"delta":" two","id":"715b744e-18cc-4505-b5cf-fb0049dbc0b0","type":"text-delta"}
+
+data: {"delta":" files.","id":"715b744e-18cc-4505-b5cf-fb0049dbc0b0","type":"text-delta"}
+
+data: {"id":"715b744e-18cc-4505-b5cf-fb0049dbc0b0","type":"text-end"}
+
+data: {"type":"finish-step"}
+
+data: {"data":{"toolcallid":"call-3-0","toolname":"read_text_file","tooldesc":"reading \"/home/user/notes.txt\" (first 100 lines)","status":"pending","approval":"needs-approval"},"id":"call-3-0","type":"data-tooluse"}
+
+data: {"data":{"toolcallid":"call-3-1","toolname":"read_text_file","tooldesc":"reading \"/home/user/todo.txt\" (first 100 lines)","status":"pending","approval":"needs-approval"},"id":"call-3-1","type":"data-tooluse"}
+
+data: {"data":{"toolcallid":"call-3-0","toolname":"read_text_file","tooldesc":"reading \"/home/user/notes.txt\" (first 100 lines)","status":"pending","approval":"needs-approval"},"id":"call-3-0","type":"data-tooluse"}
+
+: keepalive
+
+: keepalive
+

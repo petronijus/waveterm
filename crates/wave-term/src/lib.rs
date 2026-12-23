@@ -2,15 +2,22 @@
 //! (`libghostty-vt`), a PTY (ConPTY on Windows), and the [`Screen`] a view
 //! draws.
 
+mod buffer;
 mod emulator;
+mod image;
 mod input;
+mod scanner;
 mod screen;
 mod session;
+mod shell;
+mod sixel;
 
-pub use emulator::SelectionKind;
+pub use buffer::{Hyperlink, Query, Span, tidy_selection};
+pub use emulator::{Match, SelectionKind, Snapshot};
 pub use input::{KeyInput, Modifiers, MouseAction, MouseButton, MouseInput};
-pub use screen::{Cursor, CursorShape, Rgb, Row, Run, Screen, Style, UnderlineStyle};
-pub use session::{Feed, Link, Notify, Session, SpawnError, SpawnOptions};
+pub use screen::{Cursor, CursorShape, Layer, Picture, Placement, Rgb, Row, Run, Screen, Style, UnderlineStyle};
+pub use session::{Feed, Lines, Link, Notify, Session, SpawnError, SpawnOptions};
+pub use shell::{ShellEvent, ShellInfo};
 
 /// The grid, and one cell's size in the pixels programs are told about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,10 +35,12 @@ impl Default for Size {
 }
 
 impl Size {
+    /// With a single row, Ghostty loses the place of the cursor when the grid
+    /// grows again, and what comes next is written over the old text.
     fn clamped(self) -> Self {
         Self {
             columns: self.columns.max(2),
-            rows: self.rows.max(1),
+            rows: self.rows.max(2),
             cell_width: self.cell_width.max(1),
             cell_height: self.cell_height.max(1),
         }
@@ -60,6 +69,14 @@ pub struct Theme {
     pub background: Rgb,
     pub cursor: Rgb,
     pub ansi: [Rgb; 16],
+}
+
+impl Theme {
+    /// Light text on something darker.
+    pub(crate) fn is_dark(&self) -> bool {
+        let brightness = |c: Rgb| 2126 * u32::from(c.r) + 7152 * u32::from(c.g) + 722 * u32::from(c.b);
+        brightness(self.background) < brightness(self.foreground)
+    }
 }
 
 impl Default for Theme {
@@ -93,6 +110,24 @@ impl Default for Theme {
     }
 }
 
+/// How the terminal behaves, besides its colours. The defaults are Wave's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    /// Rows kept above the visible ones.
+    pub scrollback: usize,
+    /// Until a program asks for another.
+    pub cursor: CursorShape,
+    pub cursor_blinks: bool,
+    /// Whether programs learn what is pasted and what is typed.
+    pub bracketed_paste: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { scrollback: 2000, cursor: CursorShape::Block, cursor_blinks: false, bracketed_paste: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// The screen changed; take it with [`Session::screen`].
@@ -101,6 +136,9 @@ pub enum Event {
     Bell,
     /// The program asks for this text on the clipboard (OSC 52).
     Copy(String),
+    /// The shell is in another directory.
+    Directory(String),
+    Shell(ShellEvent),
     /// The program ended, with its exit code.
     Exited(i32),
 }
