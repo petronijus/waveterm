@@ -1,0 +1,1 @@
+import{d as o}from"./chunk-DABGEMJJ.js";import{a as r}from"./chunk-P2ZSORT3.js";import{e as m}from"./chunk-FLX67ZBG.js";m();var c=r((t,e)=>{let n;return e==="sandbox"&&(n=o("#i"+t)),(e==="sandbox"?o(n.nodes()[0].contentDocument.body):o("body")).select(`[id="${t}"]`)},"getDiagramElement");export{c as a};

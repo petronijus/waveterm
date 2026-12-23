@@ -8,3 +8,4 @@ __pycache__/
 .env.*
 *.p8
 *.pem
+/tools/web/node_modules/
