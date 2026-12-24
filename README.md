@@ -40,6 +40,54 @@ They are Wave's. On macOS the main key is Cmd, elsewhere Alt.
 the gap between two panes to resize them, or a header to move one.
 Hold Shift to select text in a program that takes the mouse.
 
+## Performance
+
+Measured on 2026-12-24 on a MacBook Pro (M3 Pro, 18 GB, macOS 27.4), against the
+app this one replaces. Ghostty and kitty are there to show what a plain
+terminal needs; they have no server, files, web pages or AI in them.
+
+| One terminal, about 190 × 57 cells | Wave 0.14.6-pj.35 | waveterm-next 0.1.0 | Ghostty 1.3.1 | kitty 0.49.2 |
+|---|---|---|---|---|
+| Start until a program runs in the terminal | 1.21 s | **0.79 s** | 0.54 s | 0.82 s |
+| Memory after the start | 474 MB | **93 MB** | 219 MB | 274 MB |
+| Memory half a minute after 40 MB of output | 621 MB | **154 MB** | 256 MB | 162 MB |
+| CPU while nothing happens | 0.7 % | **0.2 %** | 1.7 % | 0.3 % |
+| CPU while a coding agent shows its progress | 27 % | **11 %** | 4 % | 3 % |
+| The terminal answers a program | 18.9 ms | **0.9 ms** | 0.2 ms | 0.3 ms |
+| From a program's output to the display | 20.2 ms | 17.6 ms | 17.8 ms | 11.5 ms |
+| 10 MB of plain text, until all is handled | 2.8 s | **0.11 s** | 0.11 s | 0.10 s |
+| 10 MB with a colour for each character | 3.7 s | **0.12 s** | 0.12 s | 0.08 s |
+| `seq 1 200000`, until the program ends | 0.21 s | 0.21 s | 0.21 s | 0.22 s |
+| `seq 1 200000`, until all is handled | 25 s | **0.21 s** | 0.21 s | 0.22 s |
+| Size on disk | 611 MB | 290 MB | 62 MB | 241 MB |
+
+| Eight terminals in one tab | Wave | waveterm-next |
+|---|---|---|
+| Memory | 560 MB | **110 MB** |
+| CPU while an agent works in each | 47 % | **29 %** |
+
+What to know when reading them:
+
+- **Slow output in Wave is mostly the server's fault, not Electron's.** This app
+  ships a `wavesrv` with that repaired. With the same server, Wave handles the
+  plain text in 0.29 s, the coloured one in 0.88 s and `seq` in 0.30 s. Memory,
+  the answer to a program and the CPU for an agent do not get better with it;
+  that part is the rewrite.
+- An agent's output still costs two to three times the CPU of Ghostty or kitty.
+- Output reaches the display hardly sooner than in Wave: 17.6 to 17.9 ms
+  against 19.7 to 21.3 ms.
+- Memory rises to about 300 MB during heavy output and falls again within half a
+  minute. It does not grow with more output.
+
+The numbers are medians: of 14 starts (6 for Ghostty and kitty), 5 to 10 runs of
+`seq`, 3 runs for the rest, 2 for eight terminals, and 1 or 2 for the memory after output.
+The apps took turns in a random order, on a computer in normal use with more than half
+of its CPU free. Starts vary most: 0.69 to 1.37 s here, 1.09 to 1.85 s
+in Wave. 100 % CPU is one core. Memory is the footprint of all processes of the
+app with the server, without the shell. "Handled" means that the terminal
+answered a question sent after the output. Not measured: a real key press until
+its letter is on the display, web pages in panes, and the work macOS does to draw the windows.
+
 ## How it works
 
 `wave-term` feeds a program's output to Ghostty's emulator and hands out the screen as rows of styled text; a row that did not change is

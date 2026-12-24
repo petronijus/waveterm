@@ -63,6 +63,11 @@ have the shells in them. Both include `wavesrv`:
 Not in them: browser panes with their WebKit processes, and the time from a key press
 to pixels, which is not measured yet.
 
+Measured again on 2026-12-24 with the released builds, see
+[Performance](../README.md#performance). Those numbers replace the ones above.
+The difference in `seq` did not come back: the program ends after 0.21 s in both, and
+Wave needs 25 s more until its terminal has handled the output.
+
 ### 2. On Wave's backend
 
 - [x] Start `wavesrv`, authenticate, speak `wshrpc` over its websocket, connect again after a loss (`wave-backend`)
