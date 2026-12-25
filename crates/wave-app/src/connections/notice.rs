@@ -1,10 +1,9 @@
 //! Draws the notice over a pane whose connection is not well, and does what
 //! its buttons say.
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button as KitButton, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{Sizable as _, Size as KitSize};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use serde_json::json;
@@ -13,7 +12,7 @@ use wave_backend::rpc::ConnConfigRequest;
 use super::pane::{PaneConnection, now, paint};
 use super::status::{Act, Button, NARROW, Notice, SESSION_GRACE_MS};
 use super::{ask, connect, restart_shell};
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::state::{AppState, call};
 use crate::theme::Colors;
 
@@ -27,11 +26,7 @@ impl PaneConnection {
         let width = self.size.width.as_f32();
         let color = paint(notice.tone, colors);
         let sign = match notice.spins {
-            true => Spinner::new()
-                .icon(icon(notice.icon))
-                .with_size(KitSize::Size(px(16.0)))
-                .color(color)
-                .into_any_element(),
+            true => spinner(notice.icon).size(px(16.0)).color(color).into_any_element(),
             false => icon(notice.icon).size_4().text_color(color).into_any_element(),
         };
         let detail = |text: &String| {

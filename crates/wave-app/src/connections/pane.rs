@@ -3,9 +3,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Sizable as _, Size as KitSize};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use wave_backend::rpc::{BlockJobStatusData, ConnStatus};
@@ -15,7 +13,7 @@ use super::status::{
     Look, SESSION_GRACE_MS, Situation, Tone, durability, is_connected, is_local, is_wsh_wanted, look, notice,
 };
 use super::{ConnectionEvent, ensure, entity, start_shell};
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::pane::BlockMeta;
 use crate::state::{AppState, call};
 use crate::theme::Colors;
@@ -294,7 +292,7 @@ pub(super) fn paint(tone: Tone, colors: Colors) -> Hsla {
 fn sign(look: &Look, colors: Colors) -> AnyElement {
     let color = paint(look.tone, colors);
     if look.spins {
-        return Spinner::new().icon(icon(look.icon)).with_size(KitSize::Size(px(12.0))).color(color).into_any_element();
+        return spinner(look.icon).size(px(12.0)).color(color).into_any_element();
     }
     let slash = || icon("slash").absolute().inset_0().size_3p5();
     div()

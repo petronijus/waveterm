@@ -5,14 +5,13 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::popover::Popover;
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use wave_backend::rpc::CommandLayoutData;
 use wave_backend::{Client, RpcError};
 
 use crate::dialogs::{icon_button, row};
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::pane::Placement;
 use crate::state::{AppState, call};
 use crate::theme::Colors;
@@ -236,7 +235,7 @@ impl Render for SyncMenu {
             })
             .p_0()
             .trigger(match self.is_busy {
-                true => button.child(Spinner::new().xsmall()),
+                true => button.child(spinner("loader").size(rems(0.75))),
                 false => button.icon(icon("cloud")),
             })
             .content(move |_, _, cx| {

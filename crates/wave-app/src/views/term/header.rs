@@ -3,9 +3,9 @@
 
 use std::sync::{Arc, LazyLock};
 
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Sizable as _, spinner::Spinner};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use wave_backend::Meta;
@@ -13,7 +13,7 @@ use wave_backend::rpc::{FetchSuggestionsData, ProjectConfigRequest, SuggestionTy
 
 use super::{Activity, TerminalView, command, is_remote, projects};
 use crate::aipanel::OpenPanels;
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::state::{AppState, call};
 use crate::suggestions::{Chosen, Suggestions, SuggestionsEvent};
 use crate::theme::Colors;
@@ -79,7 +79,7 @@ impl TerminalView {
                 .child(icon(name).size_3p5().text_color(color))
         };
         if self.is_restarting {
-            let spinner = Spinner::new().xsmall().color(colors.success);
+            let spinner = spinner("loader").size(rems(0.75)).color(colors.success);
             let label = "Restarting Command";
             return Some(
                 div().id("command-result").role(Role::Status).aria_label(label).child(spinner).into_any_element(),

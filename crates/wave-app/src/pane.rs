@@ -239,6 +239,13 @@ pub trait PaneView: Render + Focusable + EventEmitter<PaneEvent> + Sized {
     /// Give the keyboard back to the window, for a view that holds it outside
     /// of GPUI.
     fn release_keyboard(&mut self, _: &mut Context<Self>) {}
+
+    /// Whether its last picture may be shown again while only others change.
+    /// The view has to call `cx.notify()` for everything it draws from then:
+    /// other entities, globals and what it shares with other threads.
+    fn keeps_picture(&self) -> bool {
+        false
+    }
 }
 
 /// A [`PaneView`] of any kind.
@@ -264,6 +271,7 @@ pub trait Pane {
     fn set_visible(&self, visible: bool, window: &mut Window, cx: &mut App);
     fn show_native(&self, shown: bool, window: &mut Window, cx: &mut App);
     fn release_keyboard(&self, cx: &mut App);
+    fn keeps_picture(&self, cx: &App) -> bool;
     fn subscribe(&self, window: &mut Window, cx: &mut App, handle: PaneHandler) -> Subscription;
 }
 
@@ -352,6 +360,10 @@ impl<V: PaneView> Pane for Entity<V> {
 
     fn release_keyboard(&self, cx: &mut App) {
         self.update(cx, |view, cx| view.release_keyboard(cx));
+    }
+
+    fn keeps_picture(&self, cx: &App) -> bool {
+        self.read(cx).keeps_picture()
     }
 
     fn subscribe(&self, window: &mut Window, cx: &mut App, mut handle: PaneHandler) -> Subscription {

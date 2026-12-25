@@ -9,7 +9,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{Sizable as _, WindowExt as _};
 use gpui_kit::prelude::*;
@@ -19,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::backend::data_directory;
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::state::AppState;
 use crate::theme::Colors;
 use crate::{dialogs, http};
@@ -368,7 +367,7 @@ impl Render for Changelog {
         };
         let middle = || div().flex_1().flex().flex_col().items_center().justify_center().gap_3();
         let (notice, entries): (Option<AnyElement>, &[Entry]) = match &self.notes {
-            Notes::Loading => (Some(middle().child(Spinner::new()).into_any_element()), &[]),
+            Notes::Loading => (Some(middle().child(spinner("loader")).into_any_element()), &[]),
             Notes::Failed(reason) => {
                 let reason = div().text_center().text_color(colors.grey_text).child(reason.clone());
                 let text = middle().child("Could not load the changelog.").child(reason).child(retry("Try again", cx));

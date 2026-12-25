@@ -243,6 +243,12 @@ impl PaneView for TerminalView {
         self.show_sub_blocks(window, cx);
     }
 
+    /// Not with a block inside: that may hold a web page, whose native view is
+    /// where the last frame drew it.
+    fn keeps_picture(&self) -> bool {
+        self.app.is_none() && self.toolbar.is_none()
+    }
+
     fn show_native(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.is_clear = shown;
         self.show_sub_blocks(window, cx);

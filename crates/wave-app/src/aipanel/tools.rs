@@ -7,7 +7,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -15,7 +14,7 @@ use wave_backend::{Part, ToolProgress, ToolUse};
 
 use super::chat::Chat;
 use super::{AiEvent, restore};
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::theme::Colors;
 
 const NEEDS_APPROVAL: &str = "needs-approval";
@@ -288,7 +287,7 @@ fn render_progress(progress: &ToolProgress, cx: &App) -> impl IntoElement + use<
         .flex()
         .items_center()
         .gap_2()
-        .child(Spinner::new().small().color(cx.theme().muted_foreground))
+        .child(spinner("loader").size(rems(0.875)).color(cx.theme().muted_foreground))
         .child(div().font_semibold().child(progress.name.clone()));
     card(SharedString::from(format!("progress-{}", progress.call_id)), cx)
         .child(head)

@@ -3,15 +3,13 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::f32::consts::TAU;
-use std::time::Duration;
 
 use gpui_kit::*;
 use serde_json::json;
 use wave_backend::Client;
 use wave_backend::rpc::{Badge, BadgeEvent, Tab, WaveEvent, event};
 
-use crate::icons::icon;
+use crate::icons::{self, icon};
 use crate::state::{Listener, call, listen, listen_reconnect};
 use crate::theme::{self, Colors};
 
@@ -160,11 +158,6 @@ pub fn color(badge: &Badge, cx: &App) -> Hsla {
     }
 }
 
-/// How long a turning icon stays in each of its positions. An agent works for
-/// hours: a smooth turn would draw the window for every frame of the screen.
-const TURN: Duration = Duration::from_millis(125);
-const TURNS: u8 = 8;
-
 /// The icon of a badge, which turns when its name says so (`spinner+spin`).
 #[derive(IntoElement)]
 pub struct Picture {
@@ -176,34 +169,17 @@ pub fn picture(badge: &Badge, size: impl Into<Length>) -> Picture {
     Picture { badge: badge.clone(), size: size.into() }
 }
 
-struct Turning {
-    position: u8,
-    _task: Task<()>,
-}
-
 impl RenderOnce for Picture {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let badge = &self.badge;
         let name = if badge.icon.is_empty() { "circle-small" } else { &badge.icon };
-        let mut angle = (badge.rotation as f32).to_radians();
-        if name.contains("+spin") && !cx.reduce_motion() {
-            // Lives as long as it is drawn.
-            let turning = window.use_keyed_state(ElementId::Name(badge.badge_id.clone().into()), cx, |_, cx| {
-                let task = cx.spawn(async move |this, cx| {
-                    let turn = |this: &mut Turning, cx: &mut Context<Turning>| {
-                        this.position = (this.position + 1) % TURNS;
-                        cx.notify();
-                    };
-                    while this.update(cx, turn).is_ok() {
-                        cx.background_executor().timer(TURN).await;
-                    }
-                });
-                Turning { position: 0, _task: task }
-            });
-            angle += f32::from(turning.read(cx).position) * TAU / f32::from(TURNS);
-        }
+        let angle = radians((badge.rotation as f32).to_radians());
         let color = color(badge, cx);
-        icon(name).size(self.size).flex_none().text_color(color).transform(Transformation::rotate(radians(angle)))
+        if name.contains("+spin") {
+            return icons::at_work(name, angle).size(self.size).color(color).into_any_element();
+        }
+        let icon = icon(name).size(self.size).flex_none().text_color(color);
+        icon.transform(Transformation::rotate(angle)).into_any_element()
     }
 }
 

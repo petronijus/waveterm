@@ -1,7 +1,6 @@
 //! The frame around a pane, with its header, and what lies between the panes.
 
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -11,7 +10,7 @@ use super::{Moving, Numbers, Resize, Slot, TabView, is_shell, placed};
 use crate::aipanel::OpenPanels;
 use crate::background;
 use crate::badges::{self, Badges};
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::layout::{Axis, Divider, PaneId, Rect};
 use crate::menu::Menu;
 use crate::pane::Placement;
@@ -204,6 +203,13 @@ impl TabView {
         let has_connection = slot.pane.has_connection(cx);
         let overlay = has_connection.then(|| connections::overlay(&slot.meta, window, cx)).flatten();
         let above = if header.is_some() { HEADER } else { 0.0 };
+        // Other panes would be drawn with every line that one program prints. A
+        // picture that is shown again has nothing to tell a screen reader.
+        let view = if slot.pane.keeps_picture(cx) && !window.is_a11y_active() {
+            slot.pane.view().cached(StyleRefinement::default().size_full()).into_any_element()
+        } else {
+            slot.pane.view().into_any_element()
+        };
         // At its last size already while the frame is on its way, so that a
         // program in a terminal hears of one new size and not of ten.
         let content = div()
@@ -212,7 +218,7 @@ impl TabView {
             .left_0()
             .w(px((full.width - 2.0 * EDGE).max(0.0)))
             .h(px((full.height - 2.0 * EDGE - above).max(0.0)))
-            .child(slot.pane.view());
+            .child(view);
         let label = self.title(slot, cx);
         placed(shown)
             .id(("pane", id.0))
@@ -300,7 +306,7 @@ impl TabView {
             .bg(black().opacity(0.7))
             .text_color(white())
             .text_sm()
-            .child(Spinner::new().color(colors.accent))
+            .child(spinner("loader").color(colors.accent))
             .child(text);
         Some(over().bg(black().opacity(0.4)).child(box_).into_any_element())
     }

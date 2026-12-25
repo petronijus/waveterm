@@ -1,6 +1,5 @@
 //! The bar at the right side of a window with Wave's widgets: each opens a pane.
 
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -8,7 +7,7 @@ use serde_json::Value;
 use wave_backend::Meta;
 use wave_backend::rpc::{AppInfo, FullConfigType, WidgetConfigType};
 
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::pane::{FirstClick as _, Placement};
 use crate::state::{AppEvent, AppState, call};
 use crate::tab::{CoverPanes, OpenBlock};
@@ -318,7 +317,7 @@ impl Sidebar {
     fn render_apps(&self, apps: Option<&[AppInfo]>, cx: &Context<Self>) -> Stateful<Div> {
         let colors = Colors::get(cx);
         let content = match apps {
-            None => div().p_8().flex().justify_center().child(Spinner::new()),
+            None => div().p_8().flex().justify_center().child(spinner("loader")),
             Some([]) => div().p_4().text_sm().text_color(colors.grey_text).child("No local apps found"),
             Some(apps) => {
                 let columns = app_columns(apps.len());

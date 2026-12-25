@@ -9,7 +9,6 @@ use futures::StreamExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::prelude::*;
@@ -18,7 +17,7 @@ use wave_backend::rpc::UserInputRequest;
 
 use super::status::{heartbeat, is_local, is_wsl};
 use super::{Answer, ConnectionEvent, ensure, entity, look_again};
-use crate::icons::icon;
+use crate::icons::{icon, spinner};
 use crate::state::{AppState, Health};
 use crate::theme::Colors;
 
@@ -325,7 +324,7 @@ impl Render for ServerNotice {
         let (sign, text, action) = match state.read(cx).health().clone() {
             Health::Fine => return div(),
             Health::Restarting(reason) => (
-                Spinner::new().icon(icon("spinner")).small().color(colors.warning).into_any_element(),
+                spinner("spinner").size(rems(0.875)).color(colors.warning).into_any_element(),
                 format!("Wave's backend ended ({reason}). Starting it again…"),
                 None,
             ),

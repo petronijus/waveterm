@@ -1,6 +1,8 @@
 //! Wave names icons after Font Awesome, in block metadata, widgets, workspaces
 //! and tab flags. The app draws Lucide's, which come with GPUI Kit.
 
+use std::time::Duration;
+
 use gpui_kit::component::Icon;
 use gpui_kit::*;
 
@@ -10,6 +12,55 @@ use crate::assets::Assets;
 /// `fa-folder` or `regular@square-terminal`; a square for an unknown one.
 pub fn icon(name: &str) -> Icon {
     Icon::empty().path(path(name))
+}
+
+/// An icon that turns. The window only moves it in the picture it already has:
+/// a view that drew it for each position would draw all of the window with it.
+#[derive(IntoElement)]
+pub struct Turning {
+    path: SharedString,
+    size: Length,
+    color: Option<Hsla>,
+    motion: TimedTransformation,
+}
+
+/// Something that takes a moment is on its way.
+pub fn spinner(name: &str) -> Turning {
+    let motion = TimedTransformation::rotation(Duration::from_millis(800), Transformation::default());
+    Turning { path: path(name), size: rems(1.0).into(), color: None, motion: motion.with_easing(Easing::EaseInOut) }
+        .at_most(30.0)
+}
+
+/// Something is at work, maybe for hours: it turns in eight steps a second,
+/// from this angle on.
+pub fn at_work(name: &str, angle: Radians) -> Turning {
+    let motion = TimedTransformation::rotation(Duration::from_secs(1), Transformation::rotate(angle));
+    Turning { path: path(name), size: rems(1.0).into(), color: None, motion }.at_most(8.0)
+}
+
+impl Turning {
+    fn at_most(mut self, frames: f32) -> Self {
+        self.motion = self.motion.with_max_fps(frames);
+        self
+    }
+
+    pub fn size(mut self, size: impl Into<Length>) -> Self {
+        self.size = size.into();
+        self
+    }
+
+    /// That of the text around it, if none is given.
+    pub fn color(mut self, color: Hsla) -> Self {
+        self.color = Some(color);
+        self
+    }
+}
+
+impl RenderOnce for Turning {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let color = self.color.unwrap_or_else(|| window.text_style().color);
+        svg().path(self.path).size(self.size).flex_none().text_color(color).with_timed_transformation(self.motion)
+    }
 }
 
 fn path(name: &str) -> SharedString {
