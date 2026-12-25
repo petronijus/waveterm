@@ -298,7 +298,6 @@ func buildOpenAIHTTPRequest(ctx context.Context, inputs []any, chatOpts uctypes.
 	}
 	req.Header.Set("Accept", "text/event-stream")
 
-
 	return req, summaryKey, nil
 }
 

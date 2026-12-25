@@ -35,8 +35,8 @@ var App = app.DefineComponent("App", func(_ struct{}) any {
 
 	handleShowAlertSimple := func() {
 		triggerAlert(app.ModalConfig{
-			Title: "Simple Alert",
-			Text:  "This alert has no icon and custom OK text.",
+			Title:  "Simple Alert",
+			Text:   "This alert has no icon and custom OK text.",
 			OkText: "Got it!",
 			OnClose: func() {
 				alertResult.Set("Simple alert dismissed")

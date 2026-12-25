@@ -1169,8 +1169,8 @@ func TestRestartStreamingClosesPrevReader(t *testing.T) {
 		t.Fatalf("expected to retrieve reader1 from jobReaders")
 	}
 	jobStreamIds.Set(jobId, "stream-2") // update BEFORE closing (supersession check)
-	prevReader.Close()                   // safe — unblocks old runOutputLoop
-	jobReaders.Set(jobId, reader2)       // store new reader
+	prevReader.Close()                  // safe — unblocks old runOutputLoop
+	jobReaders.Set(jobId, reader2)      // store new reader
 
 	// Verify jobReaders now holds reader2.
 	currentReader, ok := jobReaders.GetEx(jobId)

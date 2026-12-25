@@ -21,7 +21,7 @@ type connContextKeyType struct{}
 var connContextKey connContextKeyType
 
 type connData struct {
-	BlockId string
+	BlockId  string
 	ConnName string
 }
 

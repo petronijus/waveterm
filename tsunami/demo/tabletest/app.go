@@ -52,14 +52,14 @@ var App = app.DefineComponent("App", func(_ struct{}) any {
 			Width:       "200px",
 		},
 		{
-			AccessorKey: "Age", 
+			AccessorKey: "Age",
 			Header:      "Age",
 			Sortable:    true,
 			Width:       "80px",
 		},
 		{
 			AccessorKey: "Email",
-			Header:      "Email Address", 
+			Header:      "Email Address",
 			Sortable:    true,
 			Width:       "250px",
 		},
