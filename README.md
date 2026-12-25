@@ -52,7 +52,7 @@ terminal needs; they have no server, files, web pages or AI in them.
 | Memory after the start | 474 MB | **93 MB** | 219 MB | 274 MB |
 | Memory half a minute after 40 MB of output | 621 MB | **154 MB** | 256 MB | 162 MB |
 | CPU while nothing happens | 0.7 % | **0.2 %** | 1.7 % | 0.3 % |
-| CPU while a coding agent shows its progress | 27 % | **11 %** | 4 % | 3 % |
+| CPU while a coding agent shows its progress | 27 % | **6 %**, 11 % in 0.1.0 | 4 % | 3 % |
 | The terminal answers a program | 18.9 ms | **0.9 ms** | 0.2 ms | 0.3 ms |
 | From a program's output to the display | 20.2 ms | 17.6 ms | 17.8 ms | 11.5 ms |
 | 10 MB of plain text, until all is handled | 2.8 s | **0.11 s** | 0.11 s | 0.10 s |
@@ -64,7 +64,7 @@ terminal needs; they have no server, files, web pages or AI in them.
 | Eight terminals in one tab | Wave | waveterm-next |
 |---|---|---|
 | Memory | 560 MB | **110 MB** |
-| CPU while an agent works in each | 47 % | **29 %** |
+| CPU while an agent works in each | 47 % | **21 %**, 29 % in 0.1.0 |
 
 What to know when reading them:
 
@@ -73,7 +73,8 @@ What to know when reading them:
   plain text in 0.29 s, the coloured one in 0.88 s and `seq` in 0.30 s. Memory,
   the answer to a program and the CPU for an agent do not get better with it;
   that part is the rewrite.
-- An agent's output still costs two to three times the CPU of Ghostty or kitty.
+- An agent's output costs about twice the CPU of Ghostty or kitty. That it is less
+  than in 0.1.0 comes with the next release; the other numbers did not change.
 - Output reaches the display hardly sooner than in Wave: 17.6 to 17.9 ms
   against 19.7 to 21.3 ms.
 - Memory rises to about 300 MB during heavy output and falls again within half a
