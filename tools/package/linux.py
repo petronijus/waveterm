@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+import symbols
 from binary import linux_needs
 from common import (
     HERE,
@@ -21,7 +22,6 @@ from common import (
     NAME,
     PROGRAM,
     SUMMARY,
-    SYSTEM,
     Package,
     Problem,
     fetch,
@@ -107,17 +107,6 @@ def dependencies(program: Path) -> dict[str, list[str]]:
     return result
 
 
-def split_symbols(program: Path, package: Package) -> None:
-    """The line numbers are three quarters of the program. They stay here for
-    whoever reads a crash report."""
-    if SYSTEM != "linux":
-        return
-    symbols = package.file(".debug")
-    run("objcopy", "--only-keep-debug", program, symbols)
-    run("strip", "--strip-debug", program)
-    run("objcopy", f"--add-gnu-debuglink={symbols}", program)
-
-
 def pack(package: Package, program: Path, collect, formats: list[str]) -> list[Path]:
     results = []
     for kind in formats:
@@ -125,7 +114,7 @@ def pack(package: Package, program: Path, collect, formats: list[str]) -> list[P
         tree.mkdir()
         shutil.copy2(program, tree / PROGRAM)
         (tree / PROGRAM).chmod(0o755)
-        split_symbols(tree / PROGRAM, package)
+        symbols.split(program, tree / PROGRAM, package)
         collect(tree, kind)
         make = {"appimage": appimage, "tar": tarball}.get(kind)
         results.append(make(package, tree) if make else system_package(package, tree, kind))

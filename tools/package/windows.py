@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+import symbols
 from common import HERE, ICONS, NAME, SYSTEM, Package, Problem, fresh, run, say
 
 # The certificate's fingerprint, as Wave's builds name it.
@@ -58,6 +59,7 @@ def pack(package: Package, program: Path, collect) -> list[Path]:
         tree = fresh(package.out / f"windows-{package.arch}") / f"{NAME}-{package.version}-windows-{package.arch}"
         tree.mkdir()
         shutil.copy2(program, tree / package.program)
+        symbols.split(program, tree / package.program, package)
         add_long_paths(tree / package.program)
         collect(tree, kind)
         # The signature is the last thing that touches a program.

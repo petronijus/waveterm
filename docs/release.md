@@ -116,9 +116,7 @@ just package --format deb --format rpm     # some
 
 The dependencies are read from the program. A library that `tools/package/linux.py`
 does not know stops the packaging, until its packages are written there.
-The AppImage uses the system's WebKitGTK and says so when there is none. The
-line numbers for crash reports are taken out of the program into
-`target/package/*.debug`; keep them, they are not for the release.
+The AppImage uses the system's WebKitGTK and says so when there is none.
 
 ## Windows
 
@@ -130,6 +128,15 @@ Microsoft's WebView2 when it is missing (Windows 11 has it).
 
 It understands `/S` (no windows), `/WAITFOR=<process>`, `/RELAUNCH` and
 `/D=<directory>`; the first three are how the app runs it.
+
+## Symbols
+
+A report of a crash has places in the program, and symbols turn them into
+functions, files and lines. They are taken out of every package into
+`target/package/symbols/` (`.dSYM`, `.debug`, `.pdb`) and packed as
+`Wave-<version>-<system>-<arch>-symbols.zip`, which goes into the release with the
+rest: they fit only the build they came from, and nobody can make them again.
+`docs/debugging.md` says how a report is read with them.
 
 ## How the app updates
 
@@ -148,6 +155,7 @@ signature.
 
 ## When something goes wrong
 
-The app writes `waveapp.log` in its data directory (`docs/development.md` says
-where), with what `wavesrv` says and the backtrace of a crash. At ten megabytes it moves to
-`logs/`, where the last five stay. `RUST_LOG=waveterm=debug` says more.
+`docs/debugging.md` tells about crashes and slowness. Besides, the app writes
+`waveapp.log` in its data directory (`docs/development.md` says where), with what
+`wavesrv` says and the backtrace of a crash. At ten megabytes it moves to `logs/`,
+where the last five stay. `RUST_LOG=waveterm=debug` says more.

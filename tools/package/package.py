@@ -18,6 +18,7 @@ Python >= 3.9; only fetches nfpm and the AppImage runtime, once.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 import wave
@@ -26,6 +27,7 @@ from pathlib import Path
 import licenses
 import linux
 import macos
+import symbols
 import windows
 from binary import made_for
 from common import MACHINE, OUT, ROOT, SYSTEM, Package, Problem, answer, fresh, run, say, version
@@ -40,7 +42,11 @@ def build(package: Package, debug: bool) -> Path:
     if package.arch != MACHINE:
         options += ["--target", package.target]
         directory /= package.target
-    run("cargo", "build", "--locked", "--package", "wave-app", *options, cwd=ROOT)
+    # An issue that was closed after that is not fixed in this build. The date of
+    # the build itself would say nothing, and compile the app again each time.
+    built = os.environ.get("SOURCE_DATE_EPOCH") or answer("git", "log", "-1", "--format=%ct", cwd=ROOT)
+    environment = os.environ | {"WAVETERM_BUILT": built}
+    run("cargo", "build", "--locked", "--package", "wave-app", *options, cwd=ROOT, env=environment)
     return directory / ("debug" if debug else "release") / package.program
 
 
@@ -66,7 +72,7 @@ def main() -> int:
     parser.add_argument("--bundle-only", action="store_true", help="on macOS: no dmg and no zip")
     parser.add_argument("--no-backend", action="store_true", help="take the Go part from dist as it is")
     options = parser.parse_args()
-    package = Package(version(), options.system, options.arch)
+    package = Package(version(), options.system, options.arch, is_debug=options.debug)
 
     OUT.mkdir(parents=True, exist_ok=True)
     program = options.program or build(package, options.debug)
@@ -92,6 +98,8 @@ def main() -> int:
         results = linux.pack(package, program, collect, options.format or linux.FORMATS)
     else:
         results = windows.pack(package, program, collect)
+    if not options.bundle_only:
+        results += symbols.pack(package)
     shutil.rmtree(parts)
     for result in results:
         size = sum(path.lstat().st_size for path in [result, *result.rglob("*")])

@@ -54,6 +54,8 @@ class Package:
     system: str
     arch: str
     out: Path = OUT
+    # Nobody gets it, so it keeps its symbols.
+    is_debug: bool = False
 
     @property
     def target(self) -> str:

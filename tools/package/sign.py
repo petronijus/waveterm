@@ -34,7 +34,11 @@ def main() -> None:
     if not public.is_file():
         raise Problem(f"there is no {public}: without it no app accepts the updates (docs/release.md)")
     minisign = os.environ.get("MINISIGN", "minisign")
-    files = [path for path in sorted(OUT.glob(f"{NAME}-{version()}-*")) if path.name.endswith(ENDS)]
+    files = [
+        path
+        for path in sorted(OUT.glob(f"{NAME}-{version()}-*"))
+        if path.name.endswith(ENDS) and not path.name.endswith("-symbols.zip")
+    ]
     if not files:
         raise Problem(f"there is no package of version {version()} in {OUT}: run `just package` first")
     for file in files:

@@ -138,7 +138,7 @@ class Releases:
 def pack(kit: Kit, version: str) -> tuple[Path, Path]:
     """The debug build as a package that says it is `version`: the program to
     start, and the file of the release."""
-    package = Package(version, SYSTEM, MACHINE, kit.home / "packages" / version)
+    package = Package(version, SYSTEM, MACHINE, kit.home / "packages" / version, is_debug=True)
     package.out.mkdir(parents=True)
     program = ROOT / "target" / "debug" / package.program
     server = Path(kit.wavesrv)

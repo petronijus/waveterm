@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import symbols
 from binary import made_for
 from common import HERE, ICONS, ID, NAME, Package, Problem, answer, fresh, run, say
 
@@ -96,7 +97,9 @@ def bundle(package: Package, program: Path, collect) -> Path:
     """The whole application, signed. `collect` fills its resources."""
     app = fresh(package.out / f"macos-{package.arch}") / f"{NAME}.app"
     (app / "Contents" / "MacOS").mkdir(parents=True)
-    shutil.copy2(program, app / "Contents" / "MacOS" / package.program)
+    packed = app / "Contents" / "MacOS" / package.program
+    shutil.copy2(program, packed)
+    symbols.split(program, packed, package)
     collect(resources(app), "app")
     shutil.copy2(ICONS / "icon.icns", resources(app))
     with (app / "Contents" / "Info.plist").open("wb") as file:
