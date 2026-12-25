@@ -11,11 +11,12 @@ use libghostty_vt::Terminal;
 use libghostty_vt::fmt::{Format, Formatter, FormatterOptions};
 use libghostty_vt::kitty::graphics::{ImageFormat, RustPngDecoder, set_png_decoder};
 use libghostty_vt::render::{
-    CellIteration, CellIterator, CursorVisualStyle, Dirty, ImageIterator, ImageLayer, RenderState, RowIterator,
+    CellIteration, CellIterator, CursorVisualStyle, Dirty, ImageIterator, ImageLayer, RenderState, RowId, RowIteration,
+    RowIterator,
 };
-use libghostty_vt::screen::{CellWide, GridRef, Screen as ScreenKind, TrackedGridRef};
+use libghostty_vt::screen::{Cell, CellContentTag, CellWide, GridRef, Screen as ScreenKind, TrackedGridRef};
 use libghostty_vt::selection::{FormatOptions, Order, SelectLineOptions, SelectWordOptions, Selection};
-use libghostty_vt::style::{Palette, RgbColor, StyleColor, Underline};
+use libghostty_vt::style::{self, Palette, RgbColor, StyleColor, Underline};
 use libghostty_vt::terminal::{
     ColorScheme, ConformanceLevel, CursorStyle, DeviceAttributeFeature, DeviceAttributes, DeviceType, Mode, Point,
     PointCoordinate, PointSpace, PrimaryDeviceAttributes, ScrollViewport, SecondaryDeviceAttributes, SizeReportSize,
@@ -124,6 +125,8 @@ pub(crate) struct Emulator {
     /// it from us too.
     primary: Option<Snapshot>,
     screen: Screen,
+    /// Which of Ghostty's rows are those of `screen`.
+    row_ids: Vec<RowId>,
 }
 
 fn color_scheme(is_dark: bool) -> ColorScheme {
@@ -186,6 +189,7 @@ impl Emulator {
             started: Instant::now(),
             primary: None,
             screen: Screen::default(),
+            row_ids: Vec::new(),
         };
         emulator.apply_theme()?;
         emulator.apply_options()?;
@@ -348,29 +352,27 @@ impl Emulator {
             self.screen.columns = columns;
             self.screen.rows = vec![Arc::default(); lines];
             self.screen.background = background;
+            self.row_ids.clear();
         }
         let dirty = snapshot.dirty()?;
         if reshaped || dirty != Dirty::Clean {
             let mut rows = self.rows.update(&snapshot)?;
+            let (old, old_ids) = (self.screen.rows.clone(), std::mem::take(&mut self.row_ids));
             let mut line = 0;
             while line < lines
                 && let Some(row) = rows.next()
             {
+                let id = row.id()?;
+                self.row_ids.push(id);
                 if reshaped || dirty == Dirty::Full || row.dirty()? {
                     let selected = row.selection()?.map(|s| (s.start_x.into(), s.end_x.into()));
-                    let mut cells = self.cells.update(row)?;
-                    let mut built = RowBuilder::default();
-                    let mut column = 0;
-                    while column < columns
-                        && let Some(cell) = cells.next()
-                    {
-                        built.push(column, cell, &colors.palette, rgb(colors.foreground), background)?;
-                        column += 1;
-                    }
-                    let built = Row { selected, ..built.finish() };
-                    if *self.screen.rows[line] != built {
-                        self.screen.rows[line] = Arc::new(built);
-                    }
+                    let palette = Colors { foreground: rgb(colors.foreground), background, palette: &colors.palette };
+                    let built = Row { selected, ..read_row(row, &mut self.cells, &palette)? };
+                    // Ghostty marks more than what changed: all rows when the
+                    // screen scrolls, and empty ones when they are erased again.
+                    let same = |at: usize| old.get(at).filter(|row| ***row == built);
+                    let moved = || old_ids.iter().position(|old| *old == id).and_then(same);
+                    self.screen.rows[line] = same(line).or_else(moved).map_or_else(|| Arc::new(built), Arc::clone);
                     row.set_dirty(false)?;
                 }
                 line += 1;
@@ -865,49 +867,102 @@ fn rgb(c: RgbColor) -> Rgb {
     Rgb { r: c.r, g: c.g, b: c.b }
 }
 
+/// What the colours of cells mean on this screen.
+struct Colors<'a> {
+    foreground: Rgb,
+    background: Rgb,
+    palette: &'a [RgbColor; 256],
+}
+
+/// The cell before, as most cells are like it.
+struct Before {
+    raw: Cell,
+    /// None if its colour is its content, which its style does not tell.
+    style_id: Option<style::Id>,
+    style: Style,
+    /// None if the cell alone does not tell its text, or stands alone.
+    sign: Option<char>,
+}
+
+/// Every question to Ghostty is a call, and a screen has thousands of cells:
+/// what is known from the cell before is not asked again.
+fn read_row(
+    row: &RowIteration<'static, '_>,
+    cells: &mut CellIterator<'static>,
+    colors: &Colors,
+) -> Result<Row, libghostty_vt::Error> {
+    let mut built = RowBuilder::default();
+    let mut before: Option<Before> = None;
+    let mut details = cells.update(row)?;
+    for (column, raw) in row.cells_raw()?.enumerate() {
+        if let Some(Before { raw: same, sign: Some(sign), .. }) = &before
+            && *same == raw
+        {
+            built.repeat(*sign);
+            continue;
+        }
+        let wide = raw.wide()?;
+        if matches!(wide, CellWide::SpacerTail | CellWide::SpacerHead) {
+            continue;
+        }
+        let tag = raw.content_tag()?;
+        let is_text = matches!(tag, CellContentTag::Codepoint | CellContentTag::CodepointGrapheme);
+        let style_id = is_text.then(|| raw.style_id()).transpose()?;
+        let is_link = raw.has_hyperlink()?;
+        let style = match &before {
+            Some(before) if is_text && before.style_id == style_id => Style { is_link, ..before.style },
+            _ if is_text && !raw.has_styling()? => {
+                Style { fg: colors.foreground, underline_color: colors.foreground, is_link, ..Style::default() }
+            }
+            _ => {
+                details.select(column as u16)?;
+                cell_style(&details, colors, is_link)?
+            }
+        };
+        let is_wide = wide == CellWide::Wide;
+        let sign = if tag == CellContentTag::CodepointGrapheme {
+            details.select(column as u16)?;
+            let text = details.graphemes()?;
+            built.push(column, is_wide, text.len() > 1, style, &text);
+            None
+        } else {
+            // A cell without a text has the code point 0.
+            let sign = char::from_u32(raw.codepoint()?).filter(|sign| *sign != '\0').unwrap_or(' ');
+            built.push(column, is_wide, false, style, &[sign]);
+            (!is_wide).then_some(sign)
+        };
+        before = Some(Before { raw, style_id, style, sign });
+    }
+    Ok(built.finish())
+}
+
 /// Collects cells into runs of one style.
 #[derive(Default)]
 struct RowBuilder {
     runs: Vec<Run>,
     /// The last run may still take the cell after it.
     open: bool,
-    graphemes: Vec<char>,
 }
 
 impl RowBuilder {
-    fn push(
-        &mut self,
-        column: usize,
-        cell: &CellIteration<'_, '_>,
-        palette: &[RgbColor; 256],
-        foreground: Rgb,
-        background: Rgb,
-    ) -> Result<(), libghostty_vt::Error> {
-        let wide = cell.raw_cell()?.wide()?;
-        if matches!(wide, CellWide::SpacerTail | CellWide::SpacerHead) {
-            return Ok(());
-        }
-        let style = cell_style(cell, palette, foreground, background)?;
-        let count = cell.graphemes_len()? as usize;
-        self.graphemes.resize(count, '\0');
-        if count > 0 {
-            cell.graphemes_buf(&mut self.graphemes)?;
-        }
-        let alone = wide == CellWide::Wide || count > 1;
-        let columns = if wide == CellWide::Wide { 2 } else { 1 };
+    fn push(&mut self, column: usize, is_wide: bool, is_combined: bool, style: Style, text: &[char]) {
+        let alone = is_wide || is_combined;
         match self.runs.last_mut() {
             Some(run) if self.open && !alone && run.style == style => run.columns += 1,
             _ => {
+                let columns = if is_wide { 2 } else { 1 };
                 self.runs.push(Run { column, columns, text: String::new(), style });
                 self.open = !alone;
             }
         }
-        let text = &mut self.runs.last_mut().expect("a run was just pushed").text;
-        if count == 0 {
-            text.push(' ');
-        }
-        text.extend(self.graphemes.iter());
-        Ok(())
+        self.runs.last_mut().expect("a run was just pushed").text.extend(text);
+    }
+
+    /// The last cell once more.
+    fn repeat(&mut self, sign: char) {
+        let run = self.runs.last_mut().expect("there is a cell before");
+        run.columns += 1;
+        run.text.push(sign);
     }
 
     /// Spaces nobody can see are left out: whole runs, and a run's end.
@@ -927,14 +982,10 @@ impl RowBuilder {
     }
 }
 
-fn cell_style(
-    cell: &CellIteration<'_, '_>,
-    palette: &[RgbColor; 256],
-    foreground: Rgb,
-    background: Rgb,
-) -> Result<Style, libghostty_vt::Error> {
+fn cell_style(cell: &CellIteration<'_, '_>, colors: &Colors, is_link: bool) -> Result<Style, libghostty_vt::Error> {
     let style = if cell.has_styling()? { cell.style()? } else { Default::default() };
-    let mut fg = cell.fg_color()?.map_or(foreground, rgb);
+    let background = colors.background;
+    let mut fg = cell.fg_color()?.map_or(colors.foreground, rgb);
     let mut bg = cell.bg_color()?.map_or(background, rgb);
     if style.faint {
         fg = fg.dimmed();
@@ -958,14 +1009,14 @@ fn cell_style(
         },
         underline_color: match style.underline_color {
             StyleColor::None => fg,
-            StyleColor::Palette(i) => rgb(palette[usize::from(i.0)]),
+            StyleColor::Palette(i) => rgb(colors.palette[usize::from(i.0)]),
             StyleColor::Rgb(c) => rgb(c),
         },
         bold: style.bold,
         italic: style.italic,
         strikethrough: style.strikethrough,
         overline: style.overline,
-        is_link: cell.raw_cell()?.has_hyperlink()?,
+        is_link,
     })
 }
 
@@ -979,4 +1030,117 @@ fn to_bgra(data: &[u8], format: ImageFormat) -> Option<Vec<u8>> {
         _ => return None,
     };
     Some(pixels.into_flattened())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Text and style of each cell with a text or a visible style, by column.
+    type Cells = Vec<(usize, String, Style)>;
+
+    fn is_visible(text: &str, style: &Style) -> bool {
+        let is_lined = style.underline != UnderlineStyle::None || style.strikethrough || style.overline;
+        text != " " || style.bg.is_some() || is_lined
+    }
+
+    fn expand(row: &Row) -> Cells {
+        let mut cells = Vec::new();
+        for run in &row.runs {
+            if run.text.chars().count() == run.columns {
+                let signs = run.text.chars().enumerate();
+                cells.extend(signs.map(|(index, sign)| (run.column + index, sign.to_string(), run.style)));
+            } else {
+                cells.push((run.column, run.text.clone(), run.style));
+            }
+        }
+        cells.retain(|(_, text, style)| is_visible(text, style));
+        cells
+    }
+
+    /// The same by asking Ghostty for everything of every cell, which has to be
+    /// what [`read_row`] finds.
+    fn ask_all(emulator: &mut Emulator) -> Vec<Cells> {
+        let mut render = RenderState::new().unwrap();
+        let snapshot = render.update(&emulator.term).unwrap();
+        let of_state = snapshot.colors().unwrap();
+        let (foreground, background) = (rgb(of_state.foreground), rgb(of_state.background));
+        let colors = Colors { foreground, background, palette: &of_state.palette };
+        let mut rows = emulator.rows.update(&snapshot).unwrap();
+        let mut all = Vec::new();
+        while let Some(row) = rows.next() {
+            let fresh = expand(&read_row(row, &mut emulator.cells, &colors).unwrap());
+            let mut cells = emulator.cells.update(row).unwrap();
+            let (mut found, mut column) = (Vec::new(), 0);
+            while let Some(cell) = cells.next() {
+                let raw = cell.raw_cell().unwrap();
+                if !matches!(raw.wide().unwrap(), CellWide::SpacerTail | CellWide::SpacerHead) {
+                    let text: String = cell.graphemes().unwrap().into_iter().collect();
+                    let text = if text.is_empty() { " ".to_string() } else { text };
+                    let style = cell_style(cell, &colors, raw.has_hyperlink().unwrap()).unwrap();
+                    if is_visible(&text, &style) {
+                        found.push((column, text, style));
+                    }
+                }
+                column += 1;
+            }
+            assert_eq!(fresh, found);
+            all.push(found);
+        }
+        all
+    }
+
+    /// Reading a row takes short cuts. Whatever a program draws, every cell
+    /// has to be what Ghostty says it is.
+    #[test]
+    fn rows_are_read_as_ghostty_has_them() {
+        const PIECES: [&str; 26] = [
+            "a",
+            "aaaa",
+            "  ",
+            "Ž",
+            "漢",
+            "👍🏽",
+            "e\u{301}",
+            "│",
+            "\x1b[1m",
+            "\x1b[3;4:3;58;5;9m",
+            "\x1b[0m",
+            "\x1b[31m",
+            "\x1b[48;2;9;8;7m",
+            "\x1b[44m",
+            "\x1b[7m",
+            "\x1b[2;9;53m",
+            "\x1b[K",
+            "\x1b[J",
+            "\r\n",
+            "\n\n\n",
+            "\x1b[H",
+            "\x1b]8;;https://a.b\x1b\\",
+            "\x1b]8;;\x1b\\",
+            "\x1b[2;5r\x1b[5;1H\n\x1b[r",
+            "\x1b[3D",
+            "\x1b[2L",
+        ];
+        let size = Size { columns: 11, rows: 6, cell_width: 10, cell_height: 20 };
+        let mut emulator = Emulator::new(size, Theme::default(), Options::default()).unwrap();
+        // Any sequence of numbers does, if it is the same each time.
+        let mut number = 7_u64;
+        for step in 0..4000 {
+            for _ in 0..3 {
+                number = number.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                let piece = PIECES[(number >> 33) as usize % PIECES.len()];
+                emulator.advance(piece.as_bytes(), &mut Vec::new(), &mut Vec::new());
+            }
+            let shown: Vec<Cells> = emulator.screen().rows.iter().map(|row| expand(row)).collect();
+            for (line, (mut shown, mut asked)) in shown.into_iter().zip(ask_all(&mut emulator)).enumerate() {
+                // Ghostty does not tell when the last cell of a row becomes an
+                // empty one because the wide character after it is gone.
+                for cells in [&mut shown, &mut asked] {
+                    cells.retain(|(column, text, _)| *column < 10 || text != " ");
+                }
+                assert_eq!(shown, asked, "row {line} after step {step}");
+            }
+        }
+    }
 }

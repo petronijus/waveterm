@@ -364,3 +364,24 @@ fn clipboard_requests_have_limits() {
     assert_eq!(copies, [&Event::Copy("wave".into())]);
     assert_eq!(terminal.replies(), "");
 }
+
+/// What a view laid out for a row holds as long as the row is the same `Arc`.
+#[test]
+fn rows_that_move_or_are_erased_again_stay_the_same() {
+    let mut terminal = Terminal::new(20, 4);
+    terminal.output("one\r\n\x1b[1mtwo\x1b[0m\r\nthree\r\nfour");
+    let before = terminal.session.screen();
+    terminal.output("\r\nfive");
+    let after = terminal.session.screen();
+    assert_eq!(after.text(), "two\nthree\nfour\nfive");
+    for line in 0..3 {
+        assert!(Arc::ptr_eq(&before.rows[line + 1], &after.rows[line]), "row {line}");
+    }
+    terminal.output("\x1b[2;1H\x1b[J");
+    let erased = terminal.session.screen();
+    terminal.output("\x1b[J");
+    let again = terminal.session.screen();
+    for line in 0..4 {
+        assert!(Arc::ptr_eq(&erased.rows[line], &again.rows[line]), "row {line}");
+    }
+}

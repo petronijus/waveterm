@@ -55,7 +55,7 @@ pub struct Grid {
     font_size: Pixels,
     metrics: Option<Metrics>,
     pub screen: Screen,
-    shaped: Vec<Option<ShapedRow>>,
+    shaped: Vec<ShapedRow>,
     pictures: Vec<(Arc<Picture>, Arc<RenderImage>)>,
     /// Where it was last drawn, in window coordinates.
     pub bounds: Bounds<Pixels>,
@@ -107,11 +107,15 @@ impl Grid {
     pub fn take(&mut self, screen: Screen, window: &mut Window) {
         self.screen = screen;
         let Some(Metrics { cell, .. }) = self.metrics else { return };
-        self.shaped.resize_with(self.screen.rows.len(), || None);
-        for (slot, row) in self.shaped.iter_mut().zip(&self.screen.rows) {
-            if slot.as_ref().is_none_or(|shaped| !Arc::ptr_eq(&shaped.row, row)) {
-                *slot = Some(shape(row, &self.font, self.font_size, cell.width, window));
-            }
+        let mut old: Vec<_> = std::mem::take(&mut self.shaped).into_iter().map(Some).collect();
+        let is_of = |shaped: &Option<ShapedRow>, row| shaped.as_ref().is_some_and(|old| Arc::ptr_eq(&old.row, row));
+        self.shaped.reserve_exact(self.screen.rows.len());
+        for (index, row) in self.screen.rows.iter().enumerate() {
+            let is_same = old.get(index).is_some_and(|shaped| is_of(shaped, row));
+            // Where it was before the screen scrolled.
+            let at = if is_same { Some(index) } else { old.iter().position(|shaped| is_of(shaped, row)) };
+            let shaped = at.and_then(|at| old[at].take());
+            self.shaped.push(shaped.unwrap_or_else(|| shape(row, &self.font, self.font_size, cell.width, window)));
         }
         let shown = &self.screen.images;
         self.pictures.retain(|(picture, image)| {
@@ -185,7 +189,6 @@ impl Grid {
         }
         self.paint_images(Layer::BelowText, window);
         for (index, shaped) in self.shaped.iter().enumerate() {
-            let Some(shaped) = shaped else { continue };
             for (column, line) in &shaped.runs {
                 let origin = self.origin_of(index, *column);
                 log_paint(line.paint(origin, cell.height, TextAlign::Left, None, window, cx));
