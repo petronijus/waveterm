@@ -1,0 +1,56 @@
+: stream-start
+
+data: {"messageId":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-start"}
+
+data: {"delta":"The","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" user","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" wants","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" a","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" thought.\n\nSo","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" I","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" weigh","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" the","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" options","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" one","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" after","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" another,","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+data: {"delta":" slowly.","id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-delta"}
+
+: keepalive
+
+data: {"id":"87be0768-6a94-49ad-8852-cb03d5a16917","type":"reasoning-end"}
+
+data: {"id":"c14a4257-0c6f-4ea4-8283-7ca4d9c25808","type":"text-start"}
+
+data: {"delta":"That","id":"c14a4257-0c6f-4ea4-8283-7ca4d9c25808","type":"text-delta"}
+
+data: {"delta":" was","id":"c14a4257-0c6f-4ea4-8283-7ca4d9c25808","type":"text-delta"}
+
+data: {"delta":" a","id":"c14a4257-0c6f-4ea4-8283-7ca4d9c25808","type":"text-delta"}
+
+data: {"delta":" thought.","id":"c14a4257-0c6f-4ea4-8283-7ca4d9c25808","type":"text-delta"}
+
+data: {"id":"c14a4257-0c6f-4ea4-8283-7ca4d9c25808","type":"text-end"}
+
+data: {"type":"finish-step"}
+
+data: {"type":"finish"}
+
+data: [DONE]
+

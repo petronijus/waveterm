@@ -1,13 +1,25 @@
 root = true
 
 [*]
+charset = utf-8
 end_of_line = lf
 insert_final_newline = true
-
-[*.{js,jsx,ts,tsx,cjs,json,yml,yaml,css,less,scss}]
-charset = utf-8
+trim_trailing_whitespace = true
 indent_style = space
+indent_size = 2
+
+[*.{py,toml}]
 indent_size = 4
 
-[CNAME]
-insert_final_newline = false
+[*.py]
+max_line_length = 120
+
+[*.rs]
+indent_size = 4
+max_line_length = 120
+
+[*.md]
+trim_trailing_whitespace = false
+
+[justfile]
+indent_size = 4

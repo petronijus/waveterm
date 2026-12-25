@@ -1,0 +1,93 @@
+/* Wave's names for its colours: programs may use them. */
+:root {
+    --main-bg-color: var(--background);
+    --main-text-color: var(--text);
+    --secondary-text-color: var(--secondary-text);
+    --grey-text-color: var(--grey-text);
+    --accent-color: var(--accent);
+    --link-color: var(--link);
+    --error-color: var(--error);
+    --warning-color: var(--warning);
+    --success-color: var(--success);
+    --border-color: var(--border);
+    --panel-bg-color: var(--panel);
+    --block-bg-color: var(--panel);
+    --hover-bg-color: var(--hover);
+    --highlight-bg-color: var(--highlight);
+    --modal-bg-color: var(--modal);
+    --base-font: normal 14px / normal system-ui, -apple-system, "Segoe UI", sans-serif;
+    --fixed-font: normal 12px / normal ui-monospace, "Hack", Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    overflow: hidden;
+    background: var(--panel, #353742);
+    color: var(--text, #f8f8f2);
+    font: var(--base-font);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+ul,
+ol,
+pre {
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+ul,
+ol {
+    padding: 0;
+    list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+    border: 0 solid;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+}
+
+a {
+    color: inherit;
+}
+
+img,
+svg,
+canvas,
+video {
+    display: block;
+}
+
+table {
+    border-collapse: collapse;
+}
+
+.view {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+}

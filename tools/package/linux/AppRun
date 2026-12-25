@@ -1,0 +1,24 @@
+#!/bin/sh
+# Starts the app inside an AppImage. The web view is the system's WebKitGTK:
+# its helper programs and sandbox belong to one build of one distribution, so a
+# copy in here would break on the others. When it is missing, say what to do.
+here="$(dirname "$(readlink -f "$0")")"
+program="$here/usr/lib/waveterm-next/waveterm-next"
+missing="$(ldd "$program" 2>/dev/null | awk '/not found/ { print $1 }' | sort -u | tr '\n' ' ')"
+if [ -n "$missing" ]; then
+    text="waveterm-next needs WebKitGTK 4.1 and GTK 3, but this system has no $missing
+
+Debian, Ubuntu: sudo apt install libwebkit2gtk-4.1-0
+Fedora: sudo dnf install webkit2gtk4.1
+Arch: sudo pacman -S webkit2gtk-4.1"
+    echo "$text" >&2
+    if command -v zenity >/dev/null; then
+        zenity --error --title=waveterm-next --no-markup --text="$text"
+    elif command -v kdialog >/dev/null; then
+        kdialog --title waveterm-next --error "$text"
+    elif command -v notify-send >/dev/null; then
+        notify-send --urgency=critical waveterm-next "$text"
+    fi
+    exit 1
+fi
+exec "$program" "$@"

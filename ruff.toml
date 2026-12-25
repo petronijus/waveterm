@@ -1,0 +1,7 @@
+# The Python here is dev tooling and Claude Code hooks: standard library
+# only, and it must run on the oldest python3 a machine may have.
+target-version = "py39"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]

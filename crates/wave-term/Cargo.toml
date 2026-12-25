@@ -1,0 +1,24 @@
+[package]
+name = "wave-term"
+description = "A terminal session: Ghostty's emulator, a PTY and the screen a view draws"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+image.workspace = true
+libghostty-vt.workspace = true
+memchr.workspace = true
+parking_lot.workspace = true
+portable-pty.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

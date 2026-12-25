@@ -1,0 +1,127 @@
+.markdown {
+    color: var(--text);
+    font: 14px / 1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.markdown.scrollable {
+    height: 100%;
+    overflow: auto;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.14em 0 0.57em;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.markdown h1 {
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    font-size: 2em;
+}
+
+.markdown h2 {
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.5em;
+}
+
+.markdown h3 {
+    font-size: 1.25em;
+}
+
+.markdown .paragraph {
+    margin: 0 0 10px;
+}
+
+.markdown a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.markdown a:hover {
+    text-decoration: underline;
+}
+
+.markdown ul {
+    margin: 0 0 10px 16px;
+    padding: 0 0 0 8px;
+    list-style: disc;
+}
+
+.markdown ol {
+    margin: 0 0 10px 16px;
+    padding: 0 0 0 8px;
+    list-style: decimal;
+}
+
+.markdown blockquote {
+    margin: 4px 10px;
+    padding: 2px 4px 2px 10px;
+    border-left: 3px solid var(--border);
+    border-radius: 3px;
+    background: var(--hover);
+}
+
+.markdown code {
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+    background: var(--hover);
+    font: 0.86em ui-monospace, Menlo, Consolas, monospace;
+}
+
+.markdown .codeblock {
+    position: relative;
+    margin: 4px 0 10px;
+    padding: 6px 10px;
+    overflow: auto;
+    border-radius: 6px;
+    background: var(--background);
+}
+
+.markdown .codeblock code {
+    padding: 0;
+    background: none;
+    white-space: pre;
+}
+
+.markdown .codeblock button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--modal);
+    color: var(--secondary-text);
+    font-size: 11px;
+    cursor: pointer;
+    visibility: hidden;
+}
+
+.markdown .codeblock:hover button {
+    visibility: visible;
+}
+
+.markdown table {
+    margin: 0 0 10px;
+}
+
+.markdown :is(th, td) {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+}
+
+.markdown :is(img, video) {
+    max-width: 100%;
+}
+
+.markdown hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+.mermaid.error {
+    color: var(--error);
+}

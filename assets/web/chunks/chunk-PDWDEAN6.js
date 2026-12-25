@@ -1,0 +1,1 @@
+import{e as r}from"./chunk-FLX67ZBG.js";r();var n=(l=21)=>crypto.getRandomValues(new Uint8Array(l)).reduce((t,e)=>(e&=63,e<36?t+=e.toString(36):e<62?t+=(e-26).toString(36).toUpperCase():e>62?t+="-":t+="_",t),"");export{n as a};

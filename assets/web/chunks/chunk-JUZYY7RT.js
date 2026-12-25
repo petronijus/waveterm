@@ -1,0 +1,1 @@
+import{e as o}from"./chunk-FLX67ZBG.js";o();function h(a,c,e){for(let t=0;t<e.length;t++){let n=a.charCodeAt(c+t),r=e.charCodeAt(t);if(n!==r&&!(r>=97&&r<=122&&n===r-32))return!1}return!0}export{h as a};
