@@ -1,6 +1,5 @@
-"""The parts of the package that are not ours: Wave's server and its files,
-from a checkout of Wave where `task package:prepare` or `task build:backend
-build:tsunamiscaffold` ran."""
+"""The Go part of the package: `wavesrv`, `wsh` and their files, as
+tools/backend/build.py --all left them in dist."""
 
 from __future__ import annotations
 
@@ -29,11 +28,10 @@ NODE_SYSTEMS = {"macos": "darwin", "linux": "linux", "windows": "win32"}
 
 def collect(package: Package, resources: Path) -> str:
     """Copies everything that `wavesrv` looks for into `resources`, as
-    crates/wave-backend/src/server.rs names it to `wavesrv`. Returns the
-    version of Wave."""
-    wave = Path(os.environ.get("WAVE_REPO") or ROOT.parent / "waveterm").resolve()
-    dist = wave / "dist"
-    how = f"build it in {wave} with `task build:backend build:tsunamiscaffold`, or set WAVE_REPO"
+    crates/wave-backend/src/server.rs names it to `wavesrv`. Returns its
+    version."""
+    dist = ROOT / "dist"
+    how = "just build-backend --all"
 
     server = f"wavesrv.{package.arch}{'.exe' if package.system == 'windows' else ''}"
     source = dist / "bin" / server
@@ -42,8 +40,8 @@ def collect(package: Package, resources: Path) -> str:
     if made_for(source) != (package.system, package.arch):
         raise Problem(f"{source} is for {made_for(source)}: {how}")
     version = wave_version(source)
-    if not version:
-        raise Problem(f"{source} does not tell its version")
+    if version != package.version:
+        raise Problem(f"{source} is {version}, not {package.version}: {how}")
     (resources / "bin").mkdir(parents=True)
     shutil.copy2(source, resources / "bin" / server)
 
@@ -72,11 +70,8 @@ def collect(package: Package, resources: Path) -> str:
     native_modules(package, scaffold)
 
     for name in ["LICENSE", "NOTICE"]:
-        if not (wave / name).is_file():
-            raise Problem(f"there is no {wave / name}, which has to go with Wave's programs")
         (resources / "licenses").mkdir(exist_ok=True)
-        shutil.copy2(wave / name, resources / "licenses" / f"wave-{name}")
-    say(f"Wave {version} from {wave}")
+        shutil.copy2(ROOT / name, resources / "licenses" / f"wave-{name}")
     return version
 
 

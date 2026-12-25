@@ -251,7 +251,7 @@ fn open(stored: Stored, is_fullscreen: bool, then: Option<Then>, cx: &mut App) {
         window_min_size: Some(placement::MIN_SIZE),
         window_background: theme::window_surface(settings, cx).appearance,
         window_decorations: settings.window_nativetitlebar.then_some(WindowDecorations::Server),
-        app_id: Some(crate::package::NAME.into()),
+        app_id: Some(crate::package::PROGRAM.into()),
         ..TitleBar::window_options()
     };
     let opening = gpui_kit::open_window(options, cx, {

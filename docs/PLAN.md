@@ -14,6 +14,9 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 | 2026-12-22 | The system's web view (`wry`) for browser panes | bundling Chromium is what this project leaves behind |
 | 2026-12-22 | Keep Wave's Go backend (`wavesrv`, `wsh`) and replace only Electron and React | about 96k lines that already do SSH, WSL, remote files, durable sessions and settings, behind some 150 RPC commands |
 | 2026-12-23 | Test on macOS; Windows waits | the Mac is where the app is used. Windows code stays, checked by `just check-windows` only, and there is no release for Windows until somebody has run it there |
+| 2026-12-25 | One product: this app takes the place of the Electron one in petronijus/waveterm, is called Wave, and uses its data, settings and bundle identifier. The repository waveterm-next ends | nobody wants to maintain two. The Electron app stays under the tag `v0.14.6-pj.35` |
+| 2026-12-25 | From upstream only chosen fixes for the Go part, no more merges | the interface has nothing in common any more |
+| 2026-12-25 | Versions: `1.0.0-pj.36` once, then `1.0.1`, `1.1.0` and so on | an installed 0.14.6-pj.35 updates itself only to the channel `pj` |
 
 ## Phases
 
@@ -71,7 +74,7 @@ Wave needs 25 s more until its terminal has handled the output.
 ### 2. On Wave's backend
 
 - [x] Start `wavesrv`, authenticate, speak `wshrpc` over its websocket, connect again after a loss (`wave-backend`)
-- [x] Rust types and commands for the RPC generated from the Go ones (`just gen-rpc`)
+- [x] Rust types and commands for the RPC generated from the Go ones (`just gen`)
 - [x] A terminal session over a block's controller (`wave_backend::open_terminal`), tested against the real `wavesrv`
 - [x] The app's panes are blocks of `wavesrv`, and the next start brings them back: programs start again, their output stays
 - [x] Terminals on other computers: choosing a connection, its state, SSH's questions, WSL, durable sessions (see [parity](parity/connections.md))
@@ -105,8 +108,23 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] The same proven on Linux: deb, AppImage and tar.gz on a clean Ubuntu 26.04, rpm on a clean Fedora 44, each with a terminal, `wsh` and a web page (arm64, virtual display). The pacman package is only built
 - [ ] Later: the same proven on Windows
 - [x] The key for updates, and a first signed and notarized release: 0.1.0, 2026-12-24, macOS on Apple silicon
-- [ ] Updates reach the installed app: it asks GitHub without an account, and gets a 404 while this repository is private
-- [ ] "What's New" shows the releases of this app; it still asks for those of the Wave fork
+
+### 6. One product
+
+- [x] The history of both repositories in one; Electron, React and their builds gone
+- [x] Server and app built, generated and tested from one checkout, with one version
+- [x] The app is Wave: name, bundle identifier, data and settings in place
+- [ ] Tested in daily use on the Mac, as `1.0.0-pj.35.N`, before anything is released
+- [ ] Secrets sealed by the Electron app can be read (its `safeStorage`: Keychain, DPAPI, Secret Service); until then they have to be entered again
+- [ ] 0.14.6-pj.35 updates itself to `1.0.0-pj.36`, and that to `1.0.1`: proven on a test release
+- [ ] On Windows the installer replaces the Electron app instead of standing beside it
+- [ ] `docs/parity/` read again: rows that compare two installed apps
+- [ ] waveterm-next archived
+
+## Ideas
+
+- System graphs: count a tree of processes or a container by hand, which the working directory does not reveal (`abuild`, `fakeroot`, `chroot`)
+- `wsh` is sometimes not recognised on computers whose `/bin/sh` is dash: the order of output and errors in the first command (`pkg/remote/conncontroller`)
 
 ## Risks
 

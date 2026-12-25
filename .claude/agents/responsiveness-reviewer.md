@@ -1,6 +1,6 @@
 ---
 name: responsiveness-reviewer
-description: Reviews waveterm-next changes against the hard rules in AGENTS.md — idle costs nothing, the UI thread never waits, code works on three systems, web pages stay untrusted, unsafe is justified. Use proactively before committing changes under crates/. Read-only; returns ranked findings.
+description: Reviews Wave changes against the hard rules in AGENTS.md — idle costs nothing, the UI thread never waits, code works on three systems, web pages stay untrusted, unsafe is justified. Use proactively before committing changes under crates/. Read-only; returns ranked findings.
 tools: Read, Grep, Glob, Bash
 model: inherit
 effort: high

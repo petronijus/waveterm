@@ -38,7 +38,7 @@ SH = git_bash("sh") if os.name == "nt" else "/bin/sh"
 
 class App:
     def __init__(self, home: Path, wavesrv: str, program: Path | None, variables: dict[str, str]) -> None:
-        name = "waveterm-next.exe" if os.name == "nt" else "waveterm-next"
+        name = "waveterm.exe" if os.name == "nt" else "waveterm"
         env = os.environ | {
             "GPUI_KIT_DRIVER": "stdin",
             "GPUI_KIT_DRIVER_SIZE": "1200x760",
@@ -151,7 +151,7 @@ class Kit:
 
     def __init__(self, name: str, home: Path, wavesrv: str, port: int) -> None:
         self.name, self.home, self.wavesrv, self.port = name, home, wavesrv, port
-        self.config = home / ".config" / "waveterm-next"
+        self.config = home / ".config" / "waveterm-dev"
         self.app: App | None = None
 
     def start(self, program: Path | None = None, **variables: str) -> App:

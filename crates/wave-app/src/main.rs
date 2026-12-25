@@ -1,4 +1,4 @@
-//! waveterm-next: terminals and web pages side by side in one native window.
+//! Wave: terminals and web pages side by side in one native window.
 
 // A release build on Windows opens no console beside its window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]

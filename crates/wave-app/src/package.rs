@@ -4,9 +4,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// `CFBundleIdentifier` of the bundle, and the app's name for Windows.
-pub const ID: &str = "io.github.petronijus.waveterm-next";
-pub const NAME: &str = "waveterm-next";
+/// `CFBundleIdentifier` of the bundle, and the app's name for Windows. The one
+/// Wave always had: macOS ties permissions to it, and updates need the same.
+pub const ID: &str = "dev.commandline.waveterm";
+pub const NAME: &str = "Wave";
+/// The name of the program, and of the Linux package.
+pub const PROGRAM: &str = "waveterm";
 /// From `Cargo.toml`, the only place that has it.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The file that names the kind.
@@ -76,6 +79,12 @@ pub fn kind() -> Option<Kind> {
     *KIND.get_or_init(|| Kind::named(&std::fs::read_to_string(resources()?.join(MARK)).ok()?))
 }
 
+/// What the app's directories are called. A build from `cargo` has its own, so
+/// that it never opens the store of the Wave that is installed.
+pub fn directory() -> &'static str {
+    if kind().is_some() { PROGRAM } else { "waveterm-dev" }
+}
+
 /// The directory with `bin`, `schema` and `tsunamiscaffold`, which `wavesrv`
 /// wants side by side: in a bundle `Contents/Resources`, elsewhere the
 /// program's own.
@@ -125,14 +134,14 @@ mod tests {
             resources("/Applications/w.app/Contents/MacOS/w"),
             Path::new("/Applications/w.app/Contents/Resources")
         );
-        assert_eq!(resources("/usr/lib/waveterm-next/w"), Path::new("/usr/lib/waveterm-next"));
+        assert_eq!(resources("/usr/lib/waveterm/w"), Path::new("/usr/lib/waveterm"));
     }
 
     #[test]
     fn a_package_knows_the_file_it_came_from() {
         assert_eq!(Kind::named("deb\n"), Some(Kind::Deb));
         assert_eq!(Kind::named("snap"), None);
-        assert_eq!(Kind::App.file("1.2.0"), format!("waveterm-next-1.2.0-macos-{ARCH}.zip"));
-        assert_eq!(Kind::Setup.file("1.2.0-beta.1"), format!("waveterm-next-1.2.0-beta.1-windows-{ARCH}-setup.exe"));
+        assert_eq!(Kind::App.file("1.2.0"), format!("Wave-1.2.0-macos-{ARCH}.zip"));
+        assert_eq!(Kind::Setup.file("1.2.0-beta.1"), format!("Wave-1.2.0-beta.1-windows-{ARCH}-setup.exe"));
     }
 }

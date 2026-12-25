@@ -6,10 +6,10 @@ use serde::Deserialize;
 
 use super::download;
 
-const RELEASES: &str = "https://api.github.com/repos/petronijus/waveterm-next/releases?per_page=30";
+const RELEASES: &str = "https://api.github.com/repos/petronijus/waveterm/releases?per_page=30";
 /// Another address, for tests. It opens nothing: an update from there needs the
 /// same signature.
-const ADDRESS: &str = "WAVETERM_NEXT_UPDATES";
+const ADDRESS: &str = "WAVETERM_UPDATES";
 /// The channel without prereleases, as Wave calls it.
 pub const STABLE: &str = "latest";
 const SIGNATURE: &str = ".minisig";

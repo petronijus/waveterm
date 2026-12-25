@@ -21,10 +21,12 @@ OUT = ROOT / "target" / "package"
 TOOLS = ROOT / "target" / "tools"
 ICONS = ROOT / "assets" / "icon"
 
-NAME = "waveterm-next"
-ID = "io.github.petronijus.waveterm-next"
+NAME = "Wave"
+# The program, the Linux package and what belongs to them.
+PROGRAM = "waveterm"
+ID = "dev.commandline.waveterm"
 SUMMARY = "Terminals, web pages, files and git side by side in one native window"
-HOMEPAGE = "https://github.com/petronijus/waveterm-next"
+HOMEPAGE = "https://github.com/petronijus/waveterm"
 MAINTAINER = "petronijus <petronijus@bastla.com>"
 LICENSE = "Apache-2.0"
 
@@ -59,7 +61,7 @@ class Package:
 
     @property
     def program(self) -> str:
-        return f"{NAME}.exe" if self.system == "windows" else NAME
+        return f"{PROGRAM}.exe" if self.system == "windows" else PROGRAM
 
     def file(self, end: str) -> Path:
         """A result. The app looks for updates under the same names, see

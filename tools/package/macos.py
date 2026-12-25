@@ -17,7 +17,7 @@ from common import HERE, ICONS, ID, NAME, Package, Problem, answer, fresh, run, 
 OLDEST_SYSTEM = "13.0"
 ENTITLEMENTS = HERE / "macos" / "entitlements.plist"
 # Never by default: a signature speaks for a person.
-IDENTITY = "WAVETERM_NEXT_SIGN_IDENTITY"
+IDENTITY = "WAVETERM_SIGN_IDENTITY"
 AD_HOC = "-"
 
 # Programs in the terminals ask for these in the app's name.

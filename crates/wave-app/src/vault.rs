@@ -20,8 +20,8 @@ use wave_backend::rpc::{
 };
 use wave_backend::{Client, Request};
 
-const KEYCHAIN_ITEM: &str = "https://waveterm-next.local/secrets";
-const KEYCHAIN_USER: &str = "waveterm-next";
+const KEYCHAIN_ITEM: &str = "https://waveterm.local/secrets";
+const KEYCHAIN_USER: &str = "waveterm";
 const KEY_LENGTH: usize = 32;
 /// What `wavesrv` and the settings call the place of the key on Linux. Wave
 /// warns about `basic_text` and `unknown`, which this app never uses.

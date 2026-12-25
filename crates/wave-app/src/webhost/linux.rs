@@ -83,7 +83,7 @@ fn start_gtk() -> Result<(), gtk::glib::BoolError> {
 fn directory() -> PathBuf {
     let home = || std::env::home_dir().unwrap_or_default().join(".local/share");
     let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|path| path.is_absolute());
-    base.unwrap_or_else(home).join("waveterm-next/web")
+    base.unwrap_or_else(home).join(crate::package::directory()).join("web")
 }
 
 /// A name of any characters as one of a directory.

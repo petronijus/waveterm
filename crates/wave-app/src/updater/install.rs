@@ -29,7 +29,7 @@ pub enum Prepared {
 /// was started from the downloads.
 pub fn is_replaceable(kind: Kind) -> bool {
     let Some(old) = package::installed(kind).filter(|_| kind.updates_itself()) else { return false };
-    let is_open = |directory: &Path| tempfile::Builder::new().prefix(".waveterm-next-").tempdir_in(directory).is_ok();
+    let is_open = |directory: &Path| tempfile::Builder::new().prefix(".waveterm-").tempdir_in(directory).is_ok();
     match kind {
         // The installer replaces files inside the directory.
         Kind::Setup => is_open(&old),
@@ -127,7 +127,7 @@ fn staging(old: &Path, directory: &Path) -> Result<PathBuf> {
 }
 
 fn beside(old: &Path) -> Option<PathBuf> {
-    Some(old.parent()?.join(".waveterm-next-update"))
+    Some(old.parent()?.join(".waveterm-update"))
 }
 
 fn only_entry(directory: &Path) -> Result<PathBuf> {

@@ -52,7 +52,7 @@ def hand_over(kit: Kit) -> None:
 
     with tempfile.TemporaryDirectory(prefix="wn-ui-", dir=None if os.name == "nt" else "/tmp") as directory:
         home = Path(directory).resolve()
-        config = home / ".config" / "waveterm-next"
+        config = home / ".config" / "waveterm-dev"
         config.mkdir(parents=True)
         (config / "settings.json").write_text('{"telemetry:enabled": false, "app:confirmquit": false}')
         other = App(home, kit.wavesrv, None, {})

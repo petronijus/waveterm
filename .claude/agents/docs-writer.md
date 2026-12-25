@@ -1,6 +1,6 @@
 ---
 name: docs-writer
-description: Keeps waveterm-next's documentation true to the code — README.md, AGENTS.md, CLAUDE.md, docs/ and per-app READMEs. Use proactively after a change to behaviour, commands, interfaces or formats, the toolchain, or the project status, and before committing such a change. Verifies every command and path it documents.
+description: Keeps Wave's documentation true to the code — README.md, AGENTS.md, CLAUDE.md, docs/ and per-app READMEs. Use proactively after a change to behaviour, commands, interfaces or formats, the toolchain, or the project status, and before committing such a change. Verifies every command and path it documents.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: sonnet
 effort: medium

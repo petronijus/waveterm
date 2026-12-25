@@ -18,12 +18,13 @@ system, and the pre-push hook runs the fast lane on every push.
 
 | Tool | Version | Why |
 |---|---|---|
+| Go | ≥ the `go` line of `go.mod` | the server and `wsh` |
 | Rust | `rust-toolchain.toml` | pinned so that all machines get the same clippy |
-| Zig | 0.17.x | `libghostty-vt` compiles Ghostty's sources, which need exactly this; another Zig can be named with `ZIG=/path/to/zig` |
+| Zig | 0.17.x | `libghostty-vt` compiles Ghostty's sources, which need exactly this; also the C compiler of the server on Linux and Windows; another Zig can be named with `ZIG=/path/to/zig` |
 | Xcode with the Metal toolchain | current | GPUI compiles its shaders (macOS) |
 | just, lefthook, gitleaks | current | task runner, git hooks, secret scan |
 | uv | current | runs ruff for the Python dev scripts |
-| Node | ≥ 20 | only for `just build-pages` |
+| Node | ≥ 20 | only for `just package` (the widgets' scaffold) and `just build-pages` |
 | python3 | ≥ 3.9 | hooks, docs check, UI check (standard library only) |
 
 `just doctor` checks it and prints the fix for anything missing.
@@ -31,7 +32,7 @@ system, and the pre-push hook runs the fast lane on every push.
 ### macOS
 
 ```sh
-brew install rustup zig just lefthook gitleaks uv
+brew install go rustup zig just lefthook gitleaks uv
 xcodebuild -downloadComponent MetalToolchain
 ```
 
@@ -42,7 +43,7 @@ XWayland because that web view needs it.
 
 ```sh
 # Arch
-sudo pacman -S rustup zig just lefthook gitleaks uv webkit2gtk-4.1 gtk3 libxkbcommon-x11 fontconfig
+sudo pacman -S go rustup zig just lefthook gitleaks uv webkit2gtk-4.1 gtk3 libxkbcommon-x11 fontconfig
 # Ubuntu: the libraries only
 sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev
 ```
@@ -58,7 +59,7 @@ with the SDK's `fxc.exe`, so it cannot be cross-compiled from Linux), Git
 Bash for the recipes, and:
 
 ```sh
-winget install Rustlang.Rustup zig.zig Casey.Just evilmartians.lefthook Gitleaks.Gitleaks astral-sh.uv
+winget install GoLang.Go Rustlang.Rustup zig.zig Casey.Just evilmartians.lefthook Gitleaks.Gitleaks astral-sh.uv
 ```
 
 ### Then, in every clone
@@ -71,10 +72,12 @@ just setup
 
 | Recipe | Runs | When |
 |---|---|---|
-| `just check` | formatting, clippy with warnings as errors, `just lint-docs`, `just test` | pre-push hook; Claude Code Stop hook |
+| `just check` | formatting, clippy with warnings as errors, `go vet`, `just lint-docs`, `just test`, `just test-go` | pre-push hook; Claude Code Stop hook |
 | `just test` | unit tests and `wave-term` against real programs on a real PTY | part of `just check` |
-| `just test-backend` | `wave-backend` against the real `wavesrv`: typing, output in order, a restart. Needs a checkout of Wave with a built backend (`WAVE_REPO`, `../waveterm` by default) or `WAVESRV` | part of `just ci` |
-| `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background, with a home directory of its own. Needs `wavesrv` as above | part of `just ci` |
+| `just test-go` | the tests of the Go part; Go repeats only what changed | part of `just check` |
+| `just gen --check` | that schemas, the Go client and the Rust side of the RPC fit the Go types | part of `just ci` |
+| `just test-backend` | `wave-backend` against the real `wavesrv`: typing, output in order, a restart. Builds it first, unless `WAVESRV` names one | part of `just ci` |
+| `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background, with a home directory of its own | part of `just ci` |
 | `just check-windows` | clippy on the Windows code from macOS or Linux, with zig as its C compiler (`rustup target add x86_64-pc-windows-gnu`) | by hand, after changes behind `cfg` or to dependencies |
 | `just ci` | all of the above but `just check-windows`, and the optimised build | before a commit that is meant to be pushed |
 
@@ -92,14 +95,18 @@ taken is tested, not that a system delivers them.
 ## wavesrv and its directories
 
 The app runs the `wavesrv` that `WAVESRV` names, or the one in `bin` beside its
-own program. `just run` and `just test-ui` set it to the one built in a checkout
-of Wave (`WAVE_REPO`, `../waveterm` by default).
+own program. `just run` and `just test-ui` build it into `dist` and set the
+variable (`tools/backend/build.py`). Its version is that of the app, from `Cargo.toml`.
 
 | | Data | Settings |
 |---|---|---|
-| macOS | `~/Library/Application Support/waveterm-next` | `~/.config/waveterm-next` |
-| Linux | `~/.local/share/waveterm-next` (`XDG_DATA_HOME`) | `~/.config/waveterm-next` (`XDG_CONFIG_HOME`) |
-| Windows | `%LOCALAPPDATA%\waveterm-next` | `%USERPROFILE%\.config\waveterm-next` |
+| macOS | `~/Library/Application Support/waveterm` | `~/.config/waveterm` |
+| Linux | `~/.local/share/waveterm` (`XDG_DATA_HOME`) | `~/.config/waveterm` (`XDG_CONFIG_HOME`) |
+| Windows | `%LOCALAPPDATA%\waveterm\Data` | `%USERPROFILE%\.config\waveterm` |
+
+A build from `cargo` has `waveterm-dev` instead of `waveterm`, and so never touches the
+data of the installed app. `WAVETERM_DATA_HOME` and `WAVETERM_CONFIG_HOME` name others, and
+who still has the `~/.waveterm` of Wave 0.8 keeps it.
 
 The app's own log, with what `wavesrv` says, is `waveapp.log` in the data
 directory.
@@ -126,14 +133,11 @@ the builder).
 
 ## The RPC types
 
-`crates/wave-backend/src/generated.rs` comes from the Go types in a checkout of
-Wave. `just gen-rpc` runs `tools/gen-rpc/main.go` inside that checkout with
-`go run -overlay`, so nothing there changes; it needs Go. Run it when the
-version of `wavesrv` that the app uses changes.
-
-It also copies the schemas and defaults of the configuration to
-`crates/wave-app/schema/`: the settings check and complete the JSON files with
-them, and know from them which themes and flags are Wave's own.
+`crates/wave-backend/src/generated.rs` comes from the Go types: `just gen` runs
+`cmd/generaters`. It also writes `schema/`, with which the settings check and
+complete the JSON files, and the Go client of `wsh`. Run it after a change to
+`pkg/wshrpc/wshrpctypes.go`, `pkg/wconfig` or `pkg/waveobj`; `just ci` fails when
+something is out of date.
 
 ## What the editor knows about CSS and HTML
 
@@ -145,7 +149,7 @@ the files; they are not edited by hand.
 ## Secrets
 
 `wavesrv` keeps them sealed in its configuration directory. The key is in the
-system's keychain under `https://waveterm-next.local/secrets`; on Linux that
+system's keychain under `https://waveterm.local/secrets`; on Linux that
 needs a Secret Service such as GNOME Keyring or KWallet. Under the UI check the
 key is a random one for each run, so that no dialog of the keychain appears.
 

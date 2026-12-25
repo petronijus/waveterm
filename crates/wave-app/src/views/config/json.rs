@@ -924,8 +924,8 @@ fn with_article(kind: &str) -> String {
 mod tests {
     use super::{Dialect, Document, Schema};
 
-    const SETTINGS: &str = include_str!("../../../schema/settings.json");
-    const WIDGETS: &str = include_str!("../../../schema/widgets.json");
+    const SETTINGS: &str = include_str!("../../../../../schema/settings.json");
+    const WIDGETS: &str = include_str!("../../../../../schema/widgets.json");
 
     fn messages(schema: &str, text: &str) -> Vec<String> {
         let problems = Schema::parse(schema).check(&Document::parse(text));

@@ -123,7 +123,7 @@ class Releases:
         self.listed = [
             {
                 "tag_name": f"v{version}",
-                "name": f"waveterm-next {version}",
+                "name": f"Wave {version}",
                 "html_url": f"{self.address}/page",
                 "draft": False,
                 "prerelease": False,
@@ -155,7 +155,7 @@ def pack(kit: Kit, version: str) -> tuple[Path, Path]:
         app = macos.bundle(package, program, collect)
         macos.archive(app, package.file(END))
         return app / "Contents" / "MacOS" / package.program, package.file(END)
-    tree = package.out / "waveterm-next"
+    tree = package.out / "waveterm"
     tree.mkdir()
     shutil.copy2(program, tree)
     collect(tree, "tar" if SYSTEM == "linux" else "zip")
@@ -184,21 +184,21 @@ def check(kit: Kit, releases: Releases, key: Key) -> None:
     whole.rename(directory / whole.name)
     installed = directory / whole.name
     program = installed / packed.relative_to(whole)
+    # A package has the directories of Wave itself.
+    kit.config = kit.config.rename(kit.config.with_name("waveterm"))
     data = (
         kit.home
         / {
-            "macos": "Library/Application Support/waveterm-next",
-            "linux": ".local/share/waveterm-next",
-            "windows": "AppData/Local/waveterm-next",
+            "macos": "Library/Application Support/waveterm",
+            "linux": ".local/share/waveterm",
+            "windows": "AppData/Local/waveterm/Data",
         }[SYSTEM]
     )
     log = data / "waveapp.log"
     channels = iter(range(100))
 
     def start() -> App:
-        return kit.start(
-            program, WAVETERM_NEXT_UPDATES=f"{releases.address}/releases", WAVETERM_NEXT_UPDATE_KEY=key.public()
-        )
+        return kit.start(program, WAVETERM_UPDATES=f"{releases.address}/releases", WAVETERM_UPDATE_KEY=key.public())
 
     def look_again() -> None:
         """Another channel is looked at right away, and a release without a

@@ -35,8 +35,8 @@ fn resources() {
     let mut resource = winresource::WindowsResource::new();
     // GPUI gives its windows the icon with this number.
     resource.set_icon_with_id(ICON, "1");
-    resource.set("ProductName", "waveterm-next");
-    resource.set("FileDescription", "waveterm-next");
+    resource.set("ProductName", "Wave");
+    resource.set("FileDescription", "Wave");
     resource.set("LegalCopyright", "Apache-2.0");
     resource.compile().expect("the resource compiler of the Windows SDK");
 }

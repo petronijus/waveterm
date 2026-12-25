@@ -29,17 +29,18 @@ esac
 files=()
 if [[ "${1:-}" == "--all" ]]; then
   while IFS= read -r f; do files+=("$f"); done < <(git ls-files --cached --others --exclude-standard \
-    '*.py' '*.rs')
+    '*.py' '*.rs' '*.go')
 else
   files=("$@")
 fi
 
-python=() rust=()
+python=() rust=() go=()
 for f in ${files[@]+"${files[@]}"}; do
   [[ -f "$f" ]] || continue
   case "$f" in
     *.py) python+=("$f") ;;
     *.rs) rust+=("$f") ;;
+    *.go) go+=("$f") ;;
   esac
 done
 
@@ -66,6 +67,13 @@ fi
 if ((${#rust[@]})) && need rustfmt Rust; then
   if $check; then run rustfmt --check --edition 2024 "${rust[@]}"
   else run rustfmt --edition 2024 "${rust[@]}"; fi
+fi
+
+if ((${#go[@]})) && need gofmt Go; then
+  if $check; then
+    unformatted="$(gofmt -l "${go[@]}")" || status=1
+    if [[ -n "$unformatted" ]]; then printf 'not formatted: %s\n' $unformatted >&2; status=1; fi
+  else run gofmt -w "${go[@]}"; fi
 fi
 
 exit $status

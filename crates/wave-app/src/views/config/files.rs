@@ -51,7 +51,7 @@ const PLAIN: ConfigFile = ConfigFile {
 macro_rules! schema {
     ($name:ident, $file:literal) => {
         static $name: LazyLock<Schema> =
-            LazyLock::new(|| Schema::parse(include_str!(concat!("../../../schema/", $file))));
+            LazyLock::new(|| Schema::parse(include_str!(concat!("../../../../../schema/", $file))));
     };
 }
 schema!(SETTINGS, "settings.json");
@@ -209,7 +209,8 @@ mod tests {
 
     #[test]
     fn every_setting_has_an_area() {
-        let schema: serde_json::Value = serde_json::from_str(include_str!("../../../schema/settings.json")).unwrap();
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../schema/settings.json")).unwrap();
         let settings = &schema["$defs"]["SettingsType"]["properties"];
         let areas = include_str!("../../../../../docs/parity/settings-keys.md");
         let keys = settings.as_object().unwrap().keys().filter(|key| !key.ends_with(":*"));

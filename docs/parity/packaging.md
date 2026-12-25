@@ -17,7 +17,7 @@ Wave: `electron-builder.config.cjs`, `build/`, `Taskfile.yml`. Here:
 | macOS: hardened runtime and its exceptions | `build/entitlements.mac.plist` | different | without the three that only Electron needs (JIT, unsigned memory, library validation), and with AppleScript, which Wave's text promises but its entitlements leave out |
 | macOS: signed and notarized when the environment has the credentials | `electron-builder.config.cjs` | done | any identity by name; also a stored profile or an API key for the notary |
 | macOS: opens folders, files and web addresses from other apps | – | different | Wave registers nothing. A folder becomes a terminal, a file a preview, an address a page; the app never makes itself the default |
-| Linux: deb, rpm, pacman | `electron-builder.config.cjs` | done | dependencies are read from the program; in `/usr/lib/waveterm-next` instead of `/opt` |
+| Linux: deb, rpm, pacman | `electron-builder.config.cjs` | done | dependencies are read from the program; in `/usr/lib/waveterm` instead of `/opt` |
 | Linux: AppImage | `electron-builder.config.cjs` | different | uses the WebKitGTK of the system, whose helper programs do not work from another place, and says which package is missing |
 | Linux: archive to unpack | `electron-builder.config.cjs` | different | tar.gz instead of zip, which loses who may run a file |
 | Linux: snap | `electron-builder.config.cjs` | missing | not one of the formats asked for; a classic snap needs Canonical's approval and brings nothing that the others lack |

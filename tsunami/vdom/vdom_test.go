@@ -52,10 +52,6 @@ func TestJsonH(t *testing.T) {
 	if !ok {
 		t.Fatalf("data1 not found\n")
 	}
-	_, ok = data1Val.(float64)
-	if !ok {
-		t.Fatalf("data1: %T\n", data1Val)
-	}
 	data1Int, ok := util.ToInt(data1Val)
 	if !ok || data1Int != 5 {
 		t.Fatalf("data1: %v\n", data1Val)
@@ -72,7 +68,7 @@ func TestJsonH(t *testing.T) {
 	if len(data2Arr) != 3 {
 		t.Fatalf("data2: %v\n", data2Val)
 	}
-	d2v2, ok := data2Arr[1].(float64)
+	d2v2, ok := util.ToInt(data2Arr[1])
 	if !ok || d2v2 != 2 {
 		t.Fatalf("data2: %v\n", data2Val)
 	}

@@ -1,7 +1,7 @@
 # Who gives each setting its effect
 
 Every key of Wave's `settings.json`, by its schema
-(`crates/wave-app/schema/settings.json`), and the area of this app that is
+(`schema/settings.json`), and the area of this app that is
 responsible for it. An empty note means: as in Wave. `done` is said only where
 the settings area did the work; for the others, their own parity document says
 how far they are. A test (`views/config/files.rs`) fails when the schema has a

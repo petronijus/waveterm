@@ -19,6 +19,7 @@ from common import (
     LICENSE,
     MAINTAINER,
     NAME,
+    PROGRAM,
     SUMMARY,
     SYSTEM,
     Package,
@@ -30,8 +31,8 @@ from common import (
     say,
 )
 
-PLACE = f"/usr/lib/{NAME}"
-DESKTOP = HERE / "linux" / f"{NAME}.desktop"
+PLACE = f"/usr/lib/{PROGRAM}"
+DESKTOP = HERE / "linux" / f"{PROGRAM}.desktop"
 
 # The packages with a library, in Debian and in Arch. RPM has the library's own
 # name. A library that is not here stops the packaging: its package would be
@@ -122,9 +123,9 @@ def pack(package: Package, program: Path, collect, formats: list[str]) -> list[P
     for kind in formats:
         tree = fresh(package.out / f"linux-{package.arch}") / f"{NAME}-{package.version}-linux-{package.arch}"
         tree.mkdir()
-        shutil.copy2(program, tree / NAME)
-        (tree / NAME).chmod(0o755)
-        split_symbols(tree / NAME, package)
+        shutil.copy2(program, tree / PROGRAM)
+        (tree / PROGRAM).chmod(0o755)
+        split_symbols(tree / PROGRAM, package)
         collect(tree, kind)
         make = {"appimage": appimage, "tar": tarball}.get(kind)
         results.append(make(package, tree) if make else system_package(package, tree, kind))
@@ -135,11 +136,11 @@ def pack(package: Package, program: Path, collect, formats: list[str]) -> list[P
 def system_package(package: Package, tree: Path, kind: str) -> Path:
     format_, end = {"deb": ("deb", ".deb"), "rpm": ("rpm", ".rpm"), "pacman": ("archlinux", ".pkg.tar.zst")}[kind]
     icons = [
-        {"src": str(icon), "dst": f"/usr/share/icons/hicolor/{icon.stem}x{icon.stem}/apps/{NAME}.png"}
+        {"src": str(icon), "dst": f"/usr/share/icons/hicolor/{icon.stem}x{icon.stem}/apps/{PROGRAM}.png"}
         for icon in sorted(ICONS.glob("*.png"))
     ]
     description = {
-        "name": NAME,
+        "name": PROGRAM,
         "arch": {"x64": "amd64", "arm64": "arm64"}[package.arch],
         "platform": "linux",
         "version": package.version,
@@ -154,12 +155,12 @@ def system_package(package: Package, tree: Path, kind: str) -> Path:
         "umask": 0o022,
         "contents": [
             {"src": str(tree), "dst": PLACE, "type": "tree"},
-            {"src": f"{PLACE}/{NAME}", "dst": f"/usr/bin/{NAME}", "type": "symlink"},
-            {"src": str(DESKTOP), "dst": f"/usr/share/applications/{NAME}.desktop"},
-            {"src": str(ICONS / "icon.svg"), "dst": f"/usr/share/icons/hicolor/scalable/apps/{NAME}.svg"},
+            {"src": f"{PLACE}/{PROGRAM}", "dst": f"/usr/bin/{PROGRAM}", "type": "symlink"},
+            {"src": str(DESKTOP), "dst": f"/usr/share/applications/{PROGRAM}.desktop"},
+            {"src": str(ICONS / "icon.svg"), "dst": f"/usr/share/icons/hicolor/scalable/apps/{PROGRAM}.svg"},
             *icons,
         ],
-        "depends": dependencies(tree / NAME)[format_],
+        "depends": dependencies(tree / PROGRAM)[format_],
         "recommends": RENDERERS[format_],
         "rpm": {"group": "System/Shells", "summary": SUMMARY},
         "archlinux": {"packager": MAINTAINER},
@@ -175,11 +176,11 @@ def system_package(package: Package, tree: Path, kind: str) -> Path:
 def appimage(package: Package, tree: Path) -> Path:
     directory = tree.parent / "AppDir"
     (directory / "usr" / "lib").mkdir(parents=True)
-    shutil.copytree(tree, directory / "usr" / "lib" / NAME, symlinks=True)
+    shutil.copytree(tree, directory / "usr" / "lib" / PROGRAM, symlinks=True)
     shutil.copy2(HERE / "linux" / "AppRun", directory)
     shutil.copy2(DESKTOP, directory)
-    shutil.copy2(ICONS / "256.png", directory / f"{NAME}.png")
-    (directory / ".DirIcon").symlink_to(f"{NAME}.png")
+    shutil.copy2(ICONS / "256.png", directory / f"{PROGRAM}.png")
+    (directory / ".DirIcon").symlink_to(f"{PROGRAM}.png")
     image = tree.parent / "squashfs"
     options = [
         "-root-owned",
@@ -208,7 +209,7 @@ def tarball(package: Package, tree: Path) -> Path:
     share = tree / "share"
     share.mkdir()
     shutil.copy2(DESKTOP, share)
-    shutil.copy2(ICONS / "icon.svg", share / f"{NAME}.svg")
+    shutil.copy2(ICONS / "icon.svg", share / f"{PROGRAM}.svg")
 
     def anybody(entry: tarfile.TarInfo) -> tarfile.TarInfo:
         entry.uid = entry.gid = 0

@@ -3,7 +3,7 @@
 
     tools/package/sign.py   (`just sign-packages`)
 
-WAVETERM_NEXT_UPDATE_SECRET_KEY names the file with the secret key of minisign;
+WAVETERM_UPDATE_SECRET_KEY names the file with the secret key of minisign;
 it asks for the key's password. The app accepts an update only with a signature
 by the key in tools/package/update.pub, which is compiled into it. The signed
 comment is the file's name with its version, so an old release cannot be passed
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from common import HERE, NAME, OUT, Problem, answer, run, say, version
 
-KEY = "WAVETERM_NEXT_UPDATE_SECRET_KEY"
+KEY = "WAVETERM_UPDATE_SECRET_KEY"
 ENDS = (".dmg", ".zip", ".deb", ".rpm", ".pkg.tar.zst", ".AppImage", ".tar.gz", "-setup.exe")
 
 
@@ -30,7 +30,7 @@ def main() -> None:
         raise Problem(f"{KEY} is not set: it names the file with the secret key that signs updates (docs/release.md)")
     if not Path(secret).is_file():
         raise Problem(f"{KEY} names {secret}, which is not a file")
-    public = Path(os.environ.get("WAVETERM_NEXT_UPDATE_PUBLIC_KEY") or HERE / "update.pub")
+    public = Path(os.environ.get("WAVETERM_UPDATE_PUBLIC_KEY") or HERE / "update.pub")
     if not public.is_file():
         raise Problem(f"there is no {public}: without it no app accepts the updates (docs/release.md)")
     minisign = os.environ.get("MINISIGN", "minisign")

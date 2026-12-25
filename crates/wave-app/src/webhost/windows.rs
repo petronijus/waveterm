@@ -48,7 +48,7 @@ pub fn with_store<T>(store: Store, build: impl FnOnce(WebViewBuilder) -> T) -> T
 fn directory() -> PathBuf {
     let home = || std::env::home_dir().unwrap_or_default().join("AppData").join("Local");
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|path| path.is_absolute());
-    base.unwrap_or_else(home).join("waveterm-next").join("web")
+    base.unwrap_or_else(home).join(crate::package::directory()).join("web")
 }
 
 /// A profile's name has at most 64 letters, digits and a few signs, and

@@ -3,8 +3,8 @@
 
     tools/package/package.py [--arch arm64|x64] [--format FORMAT ...]   (`just package`)
 
-The results land in target/package. Wave's server and its files come from a
-checkout of Wave where they were built (WAVE_REPO, ../waveterm by default).
+The results land in target/package. Unless `--no-backend` says that dist is
+ready, the Go part is built first (tools/backend/build.py --all).
 Nothing is signed with anybody's identity or sent anywhere unless the
 environment asks for it; docs/release.md has the variables.
 
@@ -64,12 +64,15 @@ def main() -> int:
     parser.add_argument("--program", type=Path, help="pack this one instead of building")
     parser.add_argument("--debug", action="store_true", help="the debug build, with the driver")
     parser.add_argument("--bundle-only", action="store_true", help="on macOS: no dmg and no zip")
+    parser.add_argument("--no-backend", action="store_true", help="take the Go part from dist as it is")
     options = parser.parse_args()
     package = Package(version(), options.system, options.arch)
 
     OUT.mkdir(parents=True, exist_ok=True)
     program = options.program or build(package, options.debug)
     check(package, program)
+    if not options.no_backend and package.system == SYSTEM:
+        run(sys.executable, ROOT / "tools" / "backend" / "build.py", "--all", "--arch", package.arch)
     parts = fresh(OUT / f"parts-{package.system}-{package.arch}")
     wave.collect(package, parts)
     licenses.write(package, parts / "licenses" / "libraries.txt")

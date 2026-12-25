@@ -15,8 +15,8 @@ Unicode true
 !include x64.nsh
 !include WinVer.nsh
 
-!define NAME "waveterm-next"
-!define PROGRAM "waveterm-next.exe"
+!define NAME "Wave"
+!define PROGRAM "waveterm.exe"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 !define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW_SETUP "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
@@ -163,7 +163,7 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\${PROGRAM}"
   WriteRegStr HKCU "${UNINSTALL}" "Publisher" "petronijus"
-  WriteRegStr HKCU "${UNINSTALL}" "URLInfoAbout" "https://github.com/petronijus/waveterm-next"
+  WriteRegStr HKCU "${UNINSTALL}" "URLInfoAbout" "https://github.com/petronijus/waveterm"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'

@@ -29,7 +29,7 @@ fn agent() -> &'static Agent {
             .tls_config(http::tls())
             .timeout_connect(Some(CONNECT_LIMIT))
             .timeout_per_read(Some(SILENCE_LIMIT))
-            .user_agent(concat!("waveterm-next/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("waveterm/", env!("CARGO_PKG_VERSION")))
             .build()
             .into()
     })
@@ -95,7 +95,7 @@ fn verify(file: &Path, signature: &Signature, key: &PublicKey) -> Result<()> {
 /// has none and only tells about new versions.
 pub fn key() -> Option<PublicKey> {
     if package::is_driven()
-        && let Ok(key) = std::env::var("WAVETERM_NEXT_UPDATE_KEY")
+        && let Ok(key) = std::env::var("WAVETERM_UPDATE_KEY")
     {
         return PublicKey::from_base64(&key).ok();
     }

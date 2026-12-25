@@ -8,6 +8,7 @@ pre-commit:
       glob:
         - "*.py"
         - "*.rs"
+        - "*.go"
       run: tools/dev/format.sh {staged_files}
       stage_fixed: true
     - name: secrets

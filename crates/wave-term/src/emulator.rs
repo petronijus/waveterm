@@ -274,7 +274,7 @@ impl Emulator {
         let is_dark = Arc::clone(is_dark);
         term.on_color_scheme(move |_| Some(color_scheme(is_dark.load(Ordering::Relaxed))))?;
         term.on_device_attributes(|_| Some(DEVICE_ATTRIBUTES))?;
-        term.on_xtversion(|_| Some(concat!("waveterm-next ", env!("CARGO_PKG_VERSION"))))?;
+        term.on_xtversion(|_| Some(concat!("waveterm ", env!("CARGO_PKG_VERSION"))))?;
         let out = Arc::clone(replies);
         term.on_pty_write(move |_, bytes: &[u8]| out.lock().extend_from_slice(bytes))?;
         let events = Arc::clone(pending);

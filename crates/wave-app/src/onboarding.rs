@@ -31,7 +31,7 @@ pub fn offer(client: &Client, window: &mut Window, cx: &mut App) {
     // The checks start in an empty home, which is always new. The one that is
     // about the welcome asks for it.
     let is_checked = cfg!(feature = "driver") && std::env::var_os("GPUI_KIT_DRIVER").is_some();
-    if cx.has_global::<Offered>() || is_checked && std::env::var_os("WAVETERM_NEXT_WELCOME").is_none() {
+    if cx.has_global::<Offered>() || is_checked && std::env::var_os("WAVETERM_WELCOME").is_none() {
         return;
     }
     cx.set_global(Offered);

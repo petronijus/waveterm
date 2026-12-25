@@ -1,13 +1,13 @@
 [package]
 name = "wave-app"
-description = "The waveterm-next desktop application"
+description = "The Wave desktop application"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "waveterm-next"
+name = "waveterm"
 path = "src/main.rs"
 
 [features]

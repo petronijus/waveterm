@@ -1,5 +1,5 @@
 {
-    "name": "waveterm-next-web",
+    "name": "waveterm-web",
     "description": "The pages of the app's own web views, bundled into assets/web by build.mjs",
     "private": true,
     "type": "module",

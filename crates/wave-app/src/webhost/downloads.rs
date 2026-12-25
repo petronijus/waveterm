@@ -59,7 +59,7 @@ impl Downloads {
     fn try_start(&self, name: String, path: &mut PathBuf) -> std::io::Result<()> {
         let file = path.file_name().unwrap_or("download".as_ref()).to_string_lossy().into_owned();
         let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let directory = tempfile::Builder::new().prefix("waveterm-next-").tempdir()?;
+        let directory = tempfile::Builder::new().prefix("waveterm-").tempdir()?;
         let loaded = directory.path().join(&file);
         path.clone_from(&loaded);
         let (done, whole) = oneshot::channel();

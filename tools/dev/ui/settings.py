@@ -38,7 +38,7 @@ def leave_only_settings(kit: Kit) -> None:
 
 
 def welcome(kit: Kit) -> None:
-    app = kit.start(WAVETERM_NEXT_WELCOME="1")
+    app = kit.start(WAVETERM_WELCOME="1")
     app.do("wait 1500")
     app.shot("welcome")
     app.do('click role:button label:"Continue"')
@@ -237,7 +237,7 @@ def when_small(kit: Kit) -> None:
 def scenario(kit: Kit) -> None:
     welcome(kit)
     leave_only_settings(kit)
-    app = kit.start(WAVETERM_NEXT_WELCOME="1")
+    app = kit.start(WAVETERM_WELCOME="1")
     app.do("wait 1500")
     in_general(kit)
     in_text(kit)

@@ -250,20 +250,43 @@ fn program() -> Result<PathBuf> {
     Ok(program)
 }
 
-/// Not Wave's own directory: two programs cannot share one, and Wave may run.
+/// Wave's own since its first version. The app before this one wrote the same
+/// store there, so whoever updates finds the windows and tabs as they were; two
+/// programs at once are kept apart by the lock of `wavesrv`.
 pub fn data_directory() -> Result<PathBuf> {
+    if let Some(home) = old_home() {
+        return Ok(home);
+    }
+    if let Some(chosen) = directory("WAVETERM_DATA_HOME") {
+        return Ok(chosen);
+    }
     #[cfg(target_os = "macos")]
     let base = home()?.join("Library/Application Support");
     #[cfg(target_os = "windows")]
     let base = directory("LOCALAPPDATA").map_or_else(|| Ok(home()?.join("AppData/Local")), Ok::<_, anyhow::Error>)?;
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let base = directory("XDG_DATA_HOME").map_or_else(|| Ok(home()?.join(".local/share")), Ok::<_, anyhow::Error>)?;
-    Ok(base.join(package::NAME))
+    let data = base.join(package::directory());
+    Ok(if cfg!(windows) { data.join("Data") } else { data })
 }
 
 pub fn config_directory() -> Result<PathBuf> {
+    if let Some(home) = old_home() {
+        return Ok(home.join("config"));
+    }
+    if let Some(chosen) = directory("WAVETERM_CONFIG_HOME") {
+        return Ok(chosen);
+    }
     let base = directory("XDG_CONFIG_HOME").map_or_else(|| Ok(home()?.join(".config")), Ok::<_, anyhow::Error>)?;
-    Ok(base.join(package::NAME))
+    Ok(base.join(package::directory()))
+}
+
+/// Where Wave 0.8 kept data and configuration together, for those who have it
+/// still. `~/.waveterm` alone says nothing: `wsh` makes one on every computer it
+/// comes to.
+fn old_home() -> Option<PathBuf> {
+    let home = directory("WAVETERM_HOME").or_else(|| Some(home().ok()?.join(format!(".{}", package::directory()))))?;
+    home.join("wave.lock").exists().then_some(home)
 }
 
 fn home() -> Result<PathBuf> {

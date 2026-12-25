@@ -283,7 +283,7 @@ impl Session {
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
-        command.env("TERM_PROGRAM", "waveterm-next");
+        command.env("TERM_PROGRAM", "waveterm");
         command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
 
         let mut child = pty.slave.spawn_command(command).map_err(|e| SpawnError::Program {

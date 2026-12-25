@@ -15,7 +15,7 @@ you run yourself.
 | Windows 10+ | `-setup.exe` (for one user, no administrator) | yes |
 | Windows 10+ | `.zip` to unpack anywhere | no, it says that there is a new version |
 
-All are called `waveterm-next-<version>-<system>-<arch>` plus the ending in the
+All are called `Wave-<version>-<system>-<arch>` plus the ending in the
 table, with `arm64` or `x64`. The app finds its update by that name, so the
 names live twice: in `tools/package/common.py` and in
 `crates/wave-app/src/package.rs`.
@@ -27,7 +27,7 @@ system. It was made on 2026-12-24 with
 [minisign](https://jedisct1.github.io/minisign/) 2 (`brew install minisign`):
 
 ```sh
-minisign -G -W -p tools/package/update.pub -s waveterm-next.key
+minisign -G -W -p tools/package/update.pub -s waveterm.key
 ```
 
 The secret half has no password of its own (`-W`) and is only in 1Password, as
@@ -40,35 +40,45 @@ release signed with the old one in between.
 
 1. **Version.** Change `version` under `[workspace.package]` in `Cargo.toml`, run
    `cargo check` so that `Cargo.lock` follows, and commit. This is the only place:
-   the window, `waveterm-next --version`, the bundle, the installers and the
+   the window, `waveterm --version`, `wavesrv`, `wsh`, the bundle, the installers and the
    updater take it from there. `1.2.0-beta.1` is a prerelease of the
    channel `beta`; only who has that version or sets `autoupdate:channel` to
    `beta` gets it.
 2. **Checks.** `just ci` on each system.
-3. **Wave.** In a checkout of Wave of the wanted version, on the same system:
-   `task build:backend build:schema build:tsunamiscaffold`. Set `WAVE_REPO` to it
-   unless it is `../waveterm`. The packaging stops when a `wsh` is missing, or
-   is not of the version of `wavesrv`.
-4. **Packages.** `just package` on each system, see below. They land in
+3. **Packages.** `just package` on each system, see below. It builds the Go part
+   first, and stops when a `wsh` is missing or of another version. They land in
    `target/package/`. Compare their sizes with the last release: a file that was
    cut short looks like any other.
-5. **Signatures.** Bring all files into `target/package/` of one machine and run
-   `just sign-packages` with `WAVETERM_NEXT_UPDATE_SECRET_KEY` naming the
+4. **Signatures.** Bring all files into `target/package/` of one machine and run
+   `just sign-packages` with `WAVETERM_UPDATE_SECRET_KEY` naming the
    secret key's file. It writes a `.minisig` beside each package and checks it
    against `update.pub`. The signed comment is the file's name, so an old package
    cannot be passed off as a new version: do not rename files after this.
-6. **Publish**, once you mean it. The tag has to be `v` and the version, and the
+5. **Publish**, once you mean it. The tag has to be `v` and the version, and the
    packages and their signatures have to be in the same release:
 
    ```sh
-   gh release create v1.2.0 --repo petronijus/waveterm-next --title "waveterm-next 1.2.0" --notes-file notes.md --draft
-   gh release upload v1.2.0 --repo petronijus/waveterm-next target/package/waveterm-next-1.2.0-*
-   gh release edit v1.2.0 --repo petronijus/waveterm-next --draft=false
+   gh release create v1.2.0 --repo petronijus/waveterm --title "Wave 1.2.0" --notes-file notes.md --draft
+   gh release upload v1.2.0 --repo petronijus/waveterm target/package/Wave-1.2.0-*
+   gh release edit v1.2.0 --repo petronijus/waveterm --draft=false
    ```
 
    Add `--prerelease` to the first command for a version with a channel. Apps look
    for updates when they start and every hour. One whose package is not there yet does not see
    the release, so systems may follow one after another.
+
+## From 0.14 to 1.0
+
+Not done yet, see `docs/PLAN.md`. The Electron app finds updates in its own way:
+
+- It takes only versions of its channel, `pj`, and reads `pj-mac.yml` (or `pj.yml`,
+  `pj-linux.yml`) from the release. So the first release has to be `1.0.0-pj.36` and
+  bring that file along. The next one is a plain `1.0.1`, which everybody gets.
+- macOS accepts it because the bundle has the same identifier and is signed by the
+  same team.
+
+Until that release, test builds are called `1.0.0-pj.35.1`, `1.0.0-pj.35.2` and so on:
+newer than 0.14.6 and older than `1.0.0-pj.36`, so they get it as an update.
 
 ## macOS
 
@@ -83,7 +93,7 @@ itself:
 
 | Variable | Meaning |
 |---|---|
-| `WAVETERM_NEXT_SIGN_IDENTITY` | the certificate, "Developer ID Application: …" as in `security find-identity -v -p codesigning` |
+| `WAVETERM_SIGN_IDENTITY` | the certificate, "Developer ID Application: …" as in `security find-identity -v -p codesigning` |
 | `NOTARY_PROFILE` | a profile stored with `xcrun notarytool store-credentials` |
 | `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER` | or: an App Store Connect key |
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | or: an Apple ID, as Wave's builds use it; the password is visible in the list of processes while it uploads |
@@ -132,7 +142,7 @@ bar, the new one takes the place of the old one; if that fails the old one stays
 On Windows the installer does it, after the app has ended.
 
 `just test-ui update` proves this with a server of its own, a key made for the
-occasion and a packaged debug build. `WAVETERM_NEXT_UPDATES` names another
+occasion and a packaged debug build. `WAVETERM_UPDATES` names another
 address for the list of releases, in every build; it does not get around the
 signature.
 
@@ -140,4 +150,4 @@ signature.
 
 The app writes `waveapp.log` in its data directory (`docs/development.md` says
 where), with what `wavesrv` says and the backtrace of a crash. At ten megabytes it moves to
-`logs/`, where the last five stay. `RUST_LOG=waveterm_next=debug` says more.
+`logs/`, where the last five stay. `RUST_LOG=waveterm=debug` says more.

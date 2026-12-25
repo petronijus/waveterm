@@ -1,15 +1,21 @@
-# waveterm-next
+# Wave
 
-Terminals and web pages side by side in one native window: a rewrite of
-[Wave Terminal](https://github.com/wavetermdev/waveterm)'s interface in Rust,
-without Electron.
+Terminals, web pages, files, git and AI side by side in one native window.
 
-**Status:** 0.1.0 (2026-12-24) is the first release, for macOS on Apple silicon.
-The interface of Wave is there: tabs, workspaces, terminals, files, editor, git, system graphs, web
-pages, Wave AI, connections and settings. [`docs/parity/`](docs/parity/panes.md)
-compares it feature by feature. All checks pass on
-macOS and on Linux in a virtual display; the Windows code is only checked by the
-compiler, it has not run yet. The way there is in [`docs/PLAN.md`](docs/PLAN.md).
+This is a fork of [Wave Terminal](https://github.com/wavetermdev/waveterm) that became
+a product of its own. Up to 0.14.6 it was Wave with additions. From 1.0 the
+interface is new, written in Rust on [GPUI](https://www.gpui.rs) with
+[Ghostty](https://ghostty.org)'s terminal core, without Electron. Wave's Go server, which
+does SSH, WSL, remote files, durable sessions and settings, stayed and is developed
+here too. The data and the settings are the same: 1.0 opens the windows and tabs of
+0.14.
+
+**Status:** 1.0 is being tested and is not released yet. All of Wave's interface is there;
+[`docs/parity/`](docs/parity/panes.md) compares it feature by feature. All checks pass
+on macOS, and passed on Linux in a virtual display before the two parts were joined.
+The Windows code is only checked by the compiler, it has not run yet: on Windows
+[0.14.6-pj.35](https://github.com/petronijus/waveterm/releases/tag/v0.14.6-pj.35) is
+the version to use. Decisions and what is left are in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Quickstart
 
@@ -17,8 +23,8 @@ On a machine with the toolchain ([`docs/development.md`](docs/development.md)):
 
 ```sh
 just setup     # checks the toolchain, installs git hooks, fetches dependencies
-just run       # the app, debug build; needs wavesrv from a built checkout of Wave
-just check     # formatting, clippy, docs, tests
+just run       # the server and the app, debug build, with data of its own
+just check     # formatting, clippy, vet, docs, tests
 just ci        # the same, the running app, and the optimised build
 ```
 
@@ -43,10 +49,10 @@ Hold Shift to select text in a program that takes the mouse.
 ## Performance
 
 Measured on 2026-12-24 on a MacBook Pro (M3 Pro, 18 GB, macOS 27.4), against the
-app this one replaces. Ghostty and kitty are there to show what a plain
+app this one replaces, which is "Wave" here. Ghostty and kitty are there to show what a plain
 terminal needs; they have no server, files, web pages or AI in them.
 
-| One terminal, about 190 × 57 cells | Wave 0.14.6-pj.35 | waveterm-next 0.1.0 | Ghostty 1.3.1 | kitty 0.49.2 |
+| One terminal, about 190 × 57 cells | Wave 0.14.6-pj.35 | the new app | Ghostty 1.3.1 | kitty 0.49.2 |
 |---|---|---|---|---|
 | Start until a program runs in the terminal | 1.21 s | **0.79 s** | 0.54 s | 0.82 s |
 | Memory after the start | 474 MB | **93 MB** | 219 MB | 274 MB |
@@ -61,10 +67,10 @@ terminal needs; they have no server, files, web pages or AI in them.
 | `seq 1 200000`, until all is handled | 25 s | **0.21 s** | 0.21 s | 0.22 s |
 | Size on disk | 611 MB | 290 MB | 62 MB | 241 MB |
 
-| Eight terminals in one tab | Wave | waveterm-next |
+| Eight terminals in one tab | Wave 0.14.6-pj.35 | the new app |
 |---|---|---|
 | Memory | 560 MB | **110 MB** |
-| CPU while an agent works in each | 47 % | **21 %**, 29 % in 0.1.0 |
+| CPU while an agent works in each | 47 % | **21 %** |
 
 What to know when reading them:
 
@@ -73,8 +79,7 @@ What to know when reading them:
   plain text in 0.29 s, the coloured one in 0.88 s and `seq` in 0.30 s. Memory,
   the answer to a program and the CPU for an agent do not get better with it;
   that part is the rewrite.
-- An agent's output costs about twice the CPU of Ghostty or kitty. That it is less
-  than in 0.1.0 comes with the next release; the other numbers did not change.
+- An agent's output costs about twice the CPU of Ghostty or kitty.
 - Output reaches the display hardly sooner than in Wave: 17.6 to 17.9 ms
   against 19.7 to 21.3 ms.
 - Memory rises to about 300 MB during heavy output and falls again within half a
@@ -97,18 +102,20 @@ with GPUI, keeps the panes in a layout tree, and puts the system's web view
 into browser panes. Each pane is a block in Wave's store. A pane nobody looks at gets one message at most and is
 not drawn.
 
-`wave-backend` starts Wave's own Go server (`wavesrv`), speaks its RPC with types
-generated from the Go ones, and offers a block's program as a terminal session.
-The app has a store of its own, so it can run beside Wave.
+`wave-backend` starts the Go server (`wavesrv`, in `cmd/` and `pkg/`), speaks its RPC with types
+generated from the Go ones, and offers a block's program as a terminal session. `wsh` is
+the server's hand in every shell, also on other computers.
 
 ## Layout
 
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
-crates/wave-backend/ Wave's Go server: start it, talk to it, a block as a terminal (no UI)
+crates/wave-backend/ the Go server: start it, talk to it, a block as a terminal (no UI)
 crates/wave-app/    the application: windows, tabs, panes and all views
 assets/web/         the app's own web pages, built from tools/web/
-tools/gen-rpc/      writes the Rust side of Wave's RPC from its Go types
+cmd/, pkg/, db/     the Go server `wavesrv`, the command `wsh`, and their generators
+tsunami/            widgets written in Go
+tools/backend/      builds the Go part, and what is generated from it
 tools/package/      installers for the three systems
 assets/icon/        the icon and its sizes
 tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
@@ -123,9 +130,15 @@ docs/               plan, development, releases, parity with Wave
 | [`docs/parity/`](docs/parity/panes.md) | every feature of Wave, and how it is done here |
 | [`docs/development.md`](docs/development.md) | toolchain, setup per OS, checks, troubleshooting |
 | [`docs/release.md`](docs/release.md) | packages, signatures, updates |
+| [`docs/backend/`](docs/backend/connections.md) | how the server makes connections, the escape sequence of the shells |
 | [`AGENTS.md`](AGENTS.md) | rules for coding agents |
 
 ## Stack
 
-Rust · GPUI (`gpui-kit`) · libghostty-vt · portable-pty · wry. Dev tooling:
+Rust · GPUI (`gpui-kit`) · libghostty-vt · portable-pty · wry · Go. Dev tooling:
 just · lefthook · gitleaks · rustfmt · clippy · ruff (Python dev scripts).
+
+## License
+
+Apache-2.0, as Wave Terminal: © Command Line Inc. and the contributors of
+[wavetermdev/waveterm](https://github.com/wavetermdev/waveterm), © petronijus. See `LICENSE` and `NOTICE`.

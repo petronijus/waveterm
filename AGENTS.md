@@ -1,13 +1,17 @@
-# waveterm-next — instructions for coding agents
+# Wave — instructions for coding agents
 
-A native replacement for Wave Terminal's Electron interface: terminals and
-web pages in split panes, in Rust on GPUI, for macOS, Linux and Windows. This
-file is for every coding agent (Claude Code, Cursor, Codex, …); humans start
-at `README.md`.
+Terminals and web pages in split panes: an app in Rust on GPUI and a server in
+Go, for macOS, Linux and Windows. It grew out of Wave Terminal, whose Electron
+interface it replaced. This file is for every coding agent (Claude Code, Cursor,
+Codex, …); humans start at `README.md`.
 
 Read `docs/PLAN.md` for the phase, the decisions and the open risks before
-adding a feature or a dependency. What a feature has to do is in Wave's source;
-`docs/parity/` says how each one is done here, and changes with the code.
+adding a feature or a dependency. `docs/parity/` compares each feature with the
+Electron app and changes with the code; that app's source is under the tag
+`v0.14.6-pj.35` (`git show v0.14.6-pj.35:frontend/…`).
+
+The repo is public: no secrets, addresses, host names or notes about anybody's
+machines in it.
 
 ## Hard rules
 
@@ -26,8 +30,9 @@ adding a feature or a dependency. What a feature has to do is in Wave's source;
   last: `wavesrv` may reorder messages that are on their way together.
 - Everything that changes the store goes through the app's `Backend`, in order: a
   layout must not be stored before the blocks it names.
-- The app has its own data and configuration directories, never Wave's: two
-  `wavesrv` cannot share one.
+- An installed app uses the data and configuration that Wave always had, so the
+  store has to stay readable: change it only by a migration in `db/`. A build
+  from `cargo` uses `waveterm-dev`; never point one at the installed app's data.
 - Web pages are untrusted and cannot send the app anything. The shortcuts that
   work inside of them come from the system's web view, and only keys that are
   bound (`webhost/chords.rs`). Only the app's own pages (`assets/web`) send
@@ -45,13 +50,14 @@ adding a feature or a dependency. What a feature has to do is in Wave's source;
 | Command | What it does |
 |---|---|
 | `just setup` | check the toolchain, install git hooks, fetch dependencies |
-| `just run` | run the app (debug build) |
-| `just check` | fast lane: formatting, clippy, docs check, tests |
+| `just run` | build the server and run the app (debug build) |
+| `just check` | fast lane: formatting, clippy, vet, docs check, tests of both parts |
 | `just check-windows` | clippy on the Windows code from macOS or Linux; run it after changes behind `cfg` or to dependencies |
 | `just test-ui` | drive the real app in the background: typing, splits, focus, a web page; screenshots in `target/ui/` <!-- docs-check: ignore --> |
-| `just test-backend` | `wave-backend` against the real `wavesrv` from a checkout of Wave |
-| `just gen-rpc` | write the RPC types again after Wave's Go types changed |
-| `just ci` | full gate: `just check`, `just test-backend`, `just test-ui`, the optimised build |
+| `just test-backend` | `wave-backend` against the real `wavesrv` |
+| `just gen` | write the schemas, the Go client and the Rust side of the RPC again after Go types changed |
+| `just build-backend` | `wavesrv` and `wsh` in `dist`; the recipes that need them do it themselves |
+| `just ci` | full gate: `just check`, the generated files, `just test-backend`, `just test-ui`, the optimised build |
 | `just package` | installers for this system in `target/package/` (`docs/release.md`) <!-- docs-check: ignore --> |
 | `just build-pages` | bundle `tools/web` into `assets/web` after a change there |
 | `just fmt` | format everything (`tools/dev/format.sh`) |
@@ -64,9 +70,9 @@ run.
 
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
-crates/wave-backend/ Wave's Go server: start it, talk to it, a block as a terminal (no UI)
+crates/wave-backend/ the Go server: start it, talk to it, a block as a terminal (no UI)
   src/store.rs      a tab, its blocks and their layout in Wave's store
-  src/generated.rs  the RPC, written by `just gen-rpc`; never edited by hand
+  src/generated.rs  the RPC, written by `just gen`; never edited by hand
 crates/wave-app/    the application
   src/state.rs      what all windows share: `wavesrv`'s state, configuration, events
   src/backend.rs    the thread that starts `wavesrv` and writes to its store
@@ -85,23 +91,42 @@ crates/wave-app/    the application
   src/updater.rs    new versions: find, check, put in place
   src/package.rs    how this copy was packaged; name and version
   src/vault.rs      seals Wave's secrets with a key from the system's keychain
-  schema/           copies of Wave's schemas and defaults, by `just gen-rpc`
   src/webhost.rs    the system's web view: pages, keys, downloads, stores
   src/builder.rs    the window that makes WaveApps
 assets/web/         the app's own pages, written by `just build-pages`
 tools/web/          their sources (JavaScript; needs Node only to build them)
-tools/gen-rpc/      the generator (Go; runs inside a checkout of Wave)
+cmd/server, cmd/wsh the Go programs; cmd/generate* write code from the Go types
+pkg/                the Go server; `pkg/wshrpc/wshrpctypes.go` defines the RPC,
+                    `pkg/wconfig` the settings
+db/                 migrations of the store
+schema/             schemas of the configuration, by `just gen`; the app has them too
+tsunami/            widgets written in Go: library, builder, React runtime
+tools/backend/      builds the Go part into dist/, and generates
 tools/package/      installers for the three systems, and their signatures
 tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
 ```
 
+## The Go part
+
+- It came from Wave, and fixes are still taken from upstream by hand, one at a time
+  (`git cherry-pick -x` from `wavetermdev/waveterm`): keep its structure and
+  names where there is no reason to change them.
+- A new RPC command goes into `pkg/wshrpc/wshrpctypes.go` and
+  `pkg/wshrpc/wshserver/wshserver.go`, then `just gen`. A new setting goes into
+  `pkg/wconfig/settingsconfig.go`, its default beside it, then `just gen`.
+- String constants instead of enum types; `Make…` instead of `New…`; `lock.Lock();
+  defer lock.Unlock()` in small helpers; JSON names in lower case without underscores.
+- `wsh` runs on other computers in older versions too: an RPC only gains fields.
+
 ## Conventions
 
 - Conventional Commits (`type(scope): summary`, ≤ 72 characters), enforced by
-  the commit-msg hook. Scopes: term, backend, app, dev, deps.
+  the commit-msg hook. Scopes: term, backend, app, dev, deps; for the Go part
+  the name of its package (`conn`, `ai`, `sync`, …).
 - Comments say why, not what.
 - `gpui-kit`, `gpui-webview` and `wry` move together: `gpui-webview` takes
   `wry`'s types, so the two versions must match.
+- One branch, `main`; no others unless somebody asks for one.
 - Git identity: `petronijus <petronijus@bastla.com>`.
 
 Details, per-OS setup and troubleshooting: `docs/development.md`. Releases:

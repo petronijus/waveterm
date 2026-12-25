@@ -882,7 +882,7 @@ fn cache_directory() -> Result<PathBuf> {
     } else {
         named("XDG_CACHE_HOME").map_or_else(|| home().map(|home| home.join(".cache")), Ok)?
     };
-    Ok(base.join("waveterm-next").join("backgrounds"))
+    Ok(base.join(crate::package::directory()).join("backgrounds"))
 }
 
 #[cfg(test)]

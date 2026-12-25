@@ -44,6 +44,9 @@ if has rustup; then
 else
   bad "rustup missing (it reads rust-toolchain.toml)" "https://rustup.rs"
 fi
+want_go="$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$root/go.mod")"
+v="$(ver go version)"
+at_least "$v" "$want_go" && ok "go $v" || bad "go ${v:-missing} (want ≥ $want_go: go.mod)" "$(install go)"
 # libghostty-vt builds Ghostty's own Zig sources, which need exactly 0.17.
 v="$(ver "${ZIG:-zig}" version)"
 [[ "$v" == 0.17* ]] && ok "zig $v" || bad "zig ${v:-missing} (want 0.17.x: libghostty-vt)" "$(install zig), or point ZIG at a 0.17 binary"
@@ -63,6 +66,8 @@ tools=(just lefthook python3 uvx)
 for t in "${tools[@]}"; do
   has "$t" && ok "$t" || bad "$t missing" "$(install "$(sed 's/^python3$/python/; s/^uvx$/uv/' <<<"$t")")"
 done
+v="$(ver node --version)"
+at_least "$v" 20 && ok "node $v" || warn "node ${v:-missing} (want ≥ 20)" "$(install node): only packages and \`just build-pages\` need it"
 # The pre-commit hook runs `gitleaks git --pre-commit --staged` (8.19+).
 v="$(tool_ver gitleaks version)"
 at_least "$v" 8.19 && ok "gitleaks $v" || bad "gitleaks ${v:-missing or unknown version} (want ≥ 8.19)" "$(install gitleaks)"

@@ -10348,7 +10348,7 @@ dependencies = [
 
 [[package]]
 name = "wave-app"
-version = "0.1.0"
+version = "1.0.0-pj.35.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -10421,7 +10421,7 @@ dependencies = [
 
 [[package]]
 name = "wave-backend"
-version = "0.1.0"
+version = "1.0.0-pj.35.1"
 dependencies = [
  "base64 0.23.1",
  "parking_lot",
@@ -10439,7 +10439,7 @@ dependencies = [
 
 [[package]]
 name = "wave-term"
-version = "0.1.0"
+version = "1.0.0-pj.35.1"
 dependencies = [
  "base64 0.23.1",
  "image",

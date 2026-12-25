@@ -1,7 +1,7 @@
 // Marks what is searched for. `step` moves the current match by that many;
 // an empty `query` clears the marks. Returns [index, count], from 1.
 (query, step) => {
-    const Kept = Symbol.for("waveterm-next.find");
+    const Kept = Symbol.for("waveterm.find");
     const highlights = CSS.highlights;
     highlights?.delete("wave-find");
     highlights?.delete("wave-find-current");
@@ -50,7 +50,7 @@
     const current = ranges[index];
     if (!current) return [0, 0];
     if (highlights) {
-        const Style = Symbol.for("waveterm-next.find-style");
+        const Style = Symbol.for("waveterm.find-style");
         if (!document[Style]) {
             document[Style] = new CSSStyleSheet();
             document[Style].replaceSync(

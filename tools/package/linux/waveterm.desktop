@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=waveterm-next
+Name=Wave
 GenericName=Terminal
 Comment=Terminals, web pages, files and git side by side in one native window
-Exec=waveterm-next
-Icon=waveterm-next
+Exec=waveterm
+Icon=waveterm
 Terminal=false
 Categories=System;TerminalEmulator;Development;Utility;
 Keywords=developer;terminal;emulator;shell;prompt;command;
-StartupWMClass=waveterm-next
+StartupWMClass=waveterm
 StartupNotify=true

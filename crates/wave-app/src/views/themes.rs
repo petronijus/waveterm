@@ -27,9 +27,9 @@ use crate::theme::{self, Colors};
 /// The themes and flags that come with Wave: they can be put back, not
 /// deleted.
 static BUILT_IN_THEMES: LazyLock<HashSet<String>> =
-    LazyLock::new(|| names(include_str!("../../schema/default-uithemes.json")));
+    LazyLock::new(|| names(include_str!("../../../../pkg/wconfig/defaultconfig/uithemes.json")));
 static BUILT_IN_FLAGS: LazyLock<HashSet<String>> =
-    LazyLock::new(|| names(include_str!("../../schema/default-flags.json")));
+    LazyLock::new(|| names(include_str!("../../../../pkg/wconfig/defaultconfig/flags.json")));
 
 /// Of themes that people make, so that they stand after Wave's.
 const OWN_ORDER: f64 = 100.0;

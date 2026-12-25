@@ -306,7 +306,7 @@ impl Updater {
             Some(program) if !package::is_driven() => {
                 // A directory is not a program, a bundle and an image are.
                 let is_directory = package::kind() == Some(Kind::Tar);
-                cx.set_restart_path(if is_directory { program.join(package::NAME) } else { program });
+                cx.set_restart_path(if is_directory { program.join(package::PROGRAM) } else { program });
                 cx.restart();
             }
             _ => cx.quit(),
