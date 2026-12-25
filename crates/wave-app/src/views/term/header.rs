@@ -61,7 +61,7 @@ impl TerminalView {
                     .child(shown),
             )
         });
-        Some(row.child(div().flex_1()).children(self.render_resume(cx)).into_any_element())
+        Some(row.into_any_element())
     }
 
     /// How the last run of a command ended.
@@ -108,6 +108,7 @@ impl TerminalView {
                 .aria_label("Resume session")
                 .test_support()
                 .flex_none()
+                .mr_1()
                 .px(px(10.0))
                 .py(px(1.0))
                 .rounded(px(4.0))
@@ -130,6 +131,9 @@ impl TerminalView {
     pub fn render_actions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let colors = Colors::get(cx);
         let mut actions = Vec::new();
+        if !self.is_app(cx) && !self.is_command(cx) {
+            actions.extend(self.render_resume(cx).map(IntoElement::into_any_element));
+        }
         let button = |id: &'static str, name: &str, label: SharedString| {
             Button::new(id).ghost().xsmall().icon(icon(name)).tooltip(label.clone()).accessibility_label(label)
         };
