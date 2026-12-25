@@ -1,0 +1,2 @@
+# The Firebase key of Excalidraw's own web site, public in its npm package; tools/web/build.mjs leaves it out now.
+ebf5ee380d30cb1dc1fe60228b8c0ab624e910f1:assets/web/chunks/chunk-LKWMZDYT.js:gcp-api-key:1

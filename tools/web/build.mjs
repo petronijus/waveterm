@@ -10,6 +10,23 @@ const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, "../../assets/web");
 const pages = { excalidraw: "Excalidraw", vdom: "Wave App" };
 
+/** Excalidraw's package has the settings of its own web site in it, with the site's Firebase key. Nothing here reads
+ * them, and a key in the repository alarms everybody who scans it. */
+const withoutFirebaseKey = {
+    name: "without-firebase-key",
+    setup(build) {
+        const setting = /(VITE_APP_FIREBASE_CONFIG:)'[^']*'/g;
+        let found = 0;
+        build.onLoad({ filter: /@excalidraw[\\/]excalidraw[\\/]dist[\\/]prod[\\/].*\.js$/ }, async ({ path }) => {
+            const contents = await readFile(path, "utf8");
+            found += contents.match(setting)?.length ?? 0;
+            return { contents: contents.replace(setting, "$1'{}'") };
+        });
+        // Another version may write it in another way, and then this has to change with it.
+        build.onEnd(() => (found ? {} : { errors: [{ text: "Excalidraw's Firebase settings were not found" }] }));
+    },
+};
+
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 const { metafile } = await esbuild.build({
@@ -32,6 +49,7 @@ const { metafile } = await esbuild.build({
     // Excalidraw's own fonts come from fonts/, by the names it asks for.
     loader: { ".woff2": "file" },
     logLevel: "warning",
+    plugins: [withoutFirebaseKey],
 });
 await cp(join(here, "node_modules/@excalidraw/excalidraw/dist/prod/fonts"), join(out, "fonts"), { recursive: true });
 for (const [page, title] of Object.entries(pages)) {
