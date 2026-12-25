@@ -975,6 +975,11 @@ impl TabView {
     /// Whether the panes show their numbers. Wave AI beside them is number 0
     /// then: observe the tab, and draw
     /// [`frame::number_mark`] over it.
+    /// The views of its panes, as their blocks name them.
+    pub fn kinds(&self, cx: &App) -> Vec<String> {
+        self.slots.iter().map(|slot| slot.meta.read(cx).text("view").to_owned()).collect()
+    }
+
     pub fn shows_numbers(&self) -> bool {
         matches!(self.numbers, Numbers::Shown)
     }

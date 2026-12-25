@@ -34,7 +34,7 @@ use crate::tabbar::Bar;
 use crate::updater::UpdateBanner;
 use crate::windows::{self, Stored, change};
 use crate::workspaces::Switcher;
-use crate::{Copy, Paste, appmenu, background, notify, onboarding, tabbar, theme, webhost};
+use crate::{Copy, Paste, appmenu, background, flight, notify, onboarding, tabbar, theme, webhost};
 
 const WIDGETS: &str = "layout:widgetsvisible";
 /// How long a badge stays when the user comes to look at it, and when it
@@ -424,6 +424,7 @@ impl AppWindow {
                         this.show_chat(&tab, window, cx);
                         this.add(tab, view, window, cx);
                         onboarding::offer(&this.client, window, cx);
+                        flight::offer(window, cx);
                     }
                     Err(error) => this.problem = Some(format!("The tab could not be read: {error}").into()),
                 }
@@ -481,6 +482,11 @@ impl AppWindow {
     }
 
     /// Forgets the panes of every hidden tab.
+    /// The views of all panes in the tabs that are open.
+    pub fn kinds(&self, cx: &App) -> Vec<String> {
+        self.open.iter().flat_map(|tab| tab.view.read(cx).kinds(cx)).collect()
+    }
+
     pub fn clear_tab_cache(&mut self, cx: &mut Context<Self>) {
         let shown = self.shown.clone();
         self.open.retain(|open| open.id == shown || Self::must_stay(open, cx));

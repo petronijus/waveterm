@@ -192,6 +192,8 @@ files.
 | `debug:pprofport` | settings | done: `wavesrv` reads it itself |
 | `debug:pprofmemprofilerate` | settings | done: `wavesrv` reads it itself |
 | `debug:webglstatus` | term | tells whether xterm.js draws with WebGL; without effect here |
+| `debug:reports` | settings | new here: `ask`, `always` or `never` send a report of a crash or a hang, see `docs/debugging.md` |
+| `debug:reportrepo` | settings | new here: the repository on GitHub that gets the issue, as `owner/name` |
 
 ## Wave's app builder
 

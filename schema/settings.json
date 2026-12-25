@@ -403,6 +403,17 @@
         "debug:webglstatus": {
           "type": "boolean"
         },
+        "debug:reports": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ]
+        },
+        "debug:reportrepo": {
+          "type": "string"
+        },
         "tsunami:*": {
           "type": "boolean"
         },

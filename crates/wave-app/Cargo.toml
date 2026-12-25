@@ -18,6 +18,7 @@ driver = ["gpui-kit/driver"]
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
+blackbox = { workspace = true, features = ["tracing"] }
 blocking.workspace = true
 csscolorparser.workspace = true
 csv.workspace = true
@@ -27,6 +28,7 @@ futures.workspace = true
 gethostname.workspace = true
 global-hotkey.workspace = true
 gpui-kit.workspace = true
+gpui.workspace = true
 gpui-webview.workspace = true
 if-watch.workspace = true
 image.workspace = true

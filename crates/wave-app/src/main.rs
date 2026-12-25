@@ -16,6 +16,7 @@ mod changelog;
 mod connections;
 mod dialogs;
 mod files;
+mod flight;
 mod hotkey;
 mod http;
 mod icons;
@@ -132,6 +133,8 @@ fn refuse() {
 }
 
 fn main() {
+    // This program is its own guard too.
+    blackbox::guard_if_asked();
     if std::env::args().nth(1).is_some_and(|argument| argument == "--version") {
         return println!("{} {}", package::NAME, package::VERSION);
     }
@@ -145,6 +148,7 @@ fn main() {
     };
     let data = data.unwrap_or_default();
     logging::start(&data);
+    let reports = flight::start(&data);
     let app = application().with_assets(assets::Assets);
     app.on_reopen(windows::reopen);
     let (sender, addresses) = futures::channel::mpsc::unbounded();
@@ -158,9 +162,11 @@ fn main() {
         http::init(cx);
         menu::init(cx);
         AppState::start(cx);
+        flight::init(reports, cx);
         Updater::start(&data, cx);
         cx.on_system_notification_response(|response, cx| {
             updater::on_notification(&response, cx);
+            flight::on_notification(&response, cx);
             notify::on_response(&response, cx);
         });
         keys::init(cx);

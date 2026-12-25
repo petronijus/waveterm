@@ -16,6 +16,8 @@
     "autoupdate:intervalms": 3600000,
     "conn:askbeforewshinstall": true,
     "conn:wshenabled": true,
+    "debug:reports": "ask",
+    "debug:reportrepo": "petronijus/waveterm",
     "editor:minimapenabled": true,
     "web:defaulturl": "https://github.com/wavetermdev/waveterm",
     "web:defaultsearch": "https://www.google.com/search?q={query}",

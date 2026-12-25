@@ -11,9 +11,10 @@ use crate::dialogs::{self, icon_button};
 use crate::keys::{Command, RunCommand};
 use crate::menu;
 use crate::package::NAME as APP_NAME;
+use crate::pane::Placement;
 use crate::state::{AppEvent, AppState, Listener, call, listen};
 use crate::window::AppWindow;
-use crate::{Copy, Paste, Quit, updater, windows, workspaces, zoom};
+use crate::{Copy, Paste, Quit, flight, updater, windows, workspaces, zoom};
 
 gpui_kit::actions!([
     About,
@@ -36,6 +37,9 @@ gpui_kit::actions!([
     Minimize,
     ZoomWindow,
     BringAllToFront,
+    ShowDebug,
+    CycleFrameTimes,
+    ReportProblem,
 ]);
 
 /// To the workspace at this place of the menu.
@@ -154,6 +158,9 @@ pub fn init(cx: &mut App) {
     cx.on_action(|_: &LaunchWindowed, cx| launch_fullscreen(false, cx));
     cx.on_action(|_: &ToggleFullScreen, cx| windows::in_front(|_, window, _| window.toggle_fullscreen(), cx));
     cx.on_action(|_: &ToggleWidgets, cx| windows::in_front_tabs(|view, _, cx| view.toggle_widgets(cx), cx));
+    cx.on_action(|_: &ShowDebug, cx| flight::open_pane(&[("view", "debug")], Placement::Auto, cx));
+    cx.on_action(|_: &CycleFrameTimes, cx| flight::cycle_overlay(cx));
+    cx.on_action(|_: &ReportProblem, cx| windows::in_front(|_, window, cx| flight::describe_problem(window, cx), cx));
     cx.on_action(|_: &CreateWorkspace, cx| {
         windows::in_front_tabs(|view, window, cx| view.create_workspace(window, cx), cx);
     });
@@ -309,6 +316,13 @@ impl Known {
                 MenuItem::action("Toggle Full Screen", ToggleFullScreen),
                 MenuItem::separator(),
                 MenuItem::action("Toggle Widgets Bar", ToggleWidgets),
+                MenuItem::separator(),
+                MenuItem::submenu(Menu::new("Debug").items([
+                    MenuItem::action("Performance and Reports", ShowDebug),
+                    MenuItem::action("Frame Times", CycleFrameTimes),
+                    MenuItem::separator(),
+                    MenuItem::action("Report a Problem…", ReportProblem),
+                ])),
             ]),
             Menu::new("Window").items([
                 MenuItem::action("Minimize", Minimize),

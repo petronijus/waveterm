@@ -214,6 +214,10 @@ type SettingsType struct {
 	DebugPprofPort           *int `json:"debug:pprofport,omitempty"`
 	DebugPprofMemProfileRate *int `json:"debug:pprofmemprofilerate,omitempty"`
 	DebugWebGlStatus         bool `json:"debug:webglstatus,omitempty"`
+	// What happens with a report of a crash or a hang: ask first, send it
+	// always, or never offer it. It becomes an issue in debug:reportrepo.
+	DebugReports    string `json:"debug:reports,omitempty" jsonschema:"enum=ask,enum=always,enum=never"`
+	DebugReportRepo string `json:"debug:reportrepo,omitempty"`
 
 	TsunamiClear          bool   `json:"tsunami:*,omitempty"`
 	TsunamiScaffoldPath   string `json:"tsunami:scaffoldpath,omitempty"`

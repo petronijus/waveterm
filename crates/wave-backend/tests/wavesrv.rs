@@ -230,7 +230,7 @@ fn a_terminal_goes_on_with_the_next_wavesrv() {
     // the disk yet, but the terminal does not.
     terminal.run("kill -KILL $PPID");
     let ended = events.recv_timeout(PATIENCE).unwrap();
-    assert!(matches!(&ended, ServerEvent::Ended(reason) if reason.contains("SIGKILL")), "{ended:?}");
+    assert!(matches!(&ended, ServerEvent::Ended { reason, .. } if reason.contains("SIGKILL")), "{ended:?}");
     assert_eq!(events.recv_timeout(PATIENCE).unwrap(), ServerEvent::Restarted);
     assert_ne!(server.connector().web().0, first_address);
     assert!(client.wait_until_connected());

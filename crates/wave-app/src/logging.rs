@@ -40,7 +40,9 @@ pub fn start(directory: &Path) {
     let levels = std::env::var("RUST_LOG").ok().filter(|levels| !levels.is_empty());
     let levels = EnvFilter::try_new(levels.as_deref().unwrap_or(LEVELS)).unwrap_or_else(|_| EnvFilter::new(LEVELS));
     let file = log.map(|log| fmt::layer().with_ansi(false).with_timer(Clock).with_writer(log).with_filter(levels));
-    tracing_subscriber::registry().with(file).with(output).init();
+    // Its last lines are in a report too, where they stay on this computer.
+    let trail = blackbox::tracing::Trail.with_filter(EnvFilter::new(LEVELS));
+    tracing_subscriber::registry().with(file).with(output).with(trail).init();
     if let Some(error) = problem {
         tracing::warn!(%error, "there is no log file in {}", directory.display());
     }

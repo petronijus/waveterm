@@ -17,6 +17,7 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 | 2026-12-25 | One product: this app takes the place of the Electron one in petronijus/waveterm, is called Wave, and uses its data, settings and bundle identifier. The repository waveterm-next ends | nobody wants to maintain two. The Electron app stays under the tag `v0.14.6-pj.35` |
 | 2026-12-25 | From upstream only chosen fixes for the Go part, no more merges | the interface has nothing in common any more |
 | 2026-12-25 | Versions: `1.0.0-pj.36` once, then `1.0.1`, `1.1.0` and so on | an installed 0.14.6-pj.35 updates itself only to the channel `pj` |
+| 2026-12-25 | A recorder of our own, `crates/blackbox`, instead of a service such as Sentry; reports become issues through `gh` | it works for every project and language, costs nothing, and private data stays on the computer (`docs/debugging.md`) |
 
 ## Phases
 
@@ -114,6 +115,9 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] The history of both repositories in one; Electron, React and their builds gone
 - [x] Server and app built, generated and tested from one checkout, with one version
 - [x] The app is Wave: name, bundle identifier, data and settings in place
+- [x] Crashes, hangs and slowness are recorded, seen in the app and sent as GitHub issues; proven on macOS
+- [x] The recorder alone proven on Linux: its tests with real crashes and hangs on Debian 13 (arm64)
+- [ ] The recorder proven on Windows, and inside the app on Linux
 - [ ] Tested in daily use on the Mac, as `1.0.0-pj.35.N`, before anything is released
 - [ ] Secrets sealed by the Electron app can be read (its `safeStorage`: Keychain, DPAPI, Secret Service); until then they have to be entered again
 - [ ] 0.14.6-pj.35 updates itself to `1.0.0-pj.36`, and that to `1.0.1`: proven on a test release

@@ -187,7 +187,14 @@ def run(name: str, settings: dict, scenario, wavesrv: str) -> str:
         # A shell without the settings of whoever runs this.
         shell = {"term:localshellpath": SH}
         # Wave's homepage is on the internet.
-        common = {"telemetry:enabled": False, "app:confirmquit": False, "web:defaulturl": "about:blank"}
+        # The debug build on a busy computer can be slow enough for a report, and
+        # its dialog would lie over what a scenario looks at.
+        common = {
+            "debug:reports": "never",
+            "telemetry:enabled": False,
+            "app:confirmquit": False,
+            "web:defaulturl": "about:blank",
+        }
         (kit.config / "settings.json").write_text(json.dumps(common | shell | settings))
         try:
             scenario(kit)

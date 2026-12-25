@@ -1,8 +1,8 @@
 //! Graphs of the processor and the memory of the block's computer, and of the
 //! project that is being built.
 
-mod plot;
-mod series;
+pub(super) mod plot;
+pub(super) mod series;
 
 use std::rc::Rc;
 

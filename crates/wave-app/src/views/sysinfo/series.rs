@@ -139,28 +139,46 @@ impl History {
 
     /// The values of a series, in pieces wherever samples are missing.
     pub fn pieces(&self, key: &str) -> Vec<Vec<(i64, f64)>> {
-        let mut pieces: Vec<Vec<(i64, f64)>> = Vec::new();
-        let mut before = None;
-        for sample in &self.samples {
-            let value = sample.values.get(key).filter(|value| value.is_finite());
-            if let Some(value) = value {
-                match pieces.last_mut() {
-                    Some(piece) if before.is_some_and(|ts| sample.ts - ts <= LONGEST_STEP) => {
-                        piece.push((sample.ts, *value));
-                    }
-                    _ => pieces.push(vec![(sample.ts, *value)]),
-                }
-            }
-            before = value.map(|_| sample.ts);
-        }
-        pieces
+        pieces(self.samples.iter(), key, LONGEST_STEP)
     }
 
     /// The sample nearest to a moment that has a value for the series.
     pub fn nearest(&self, key: &str, ts: i64) -> Option<&TimeSeriesData> {
-        let known = self.samples.iter().filter(|sample| sample.values.contains_key(key));
-        known.min_by_key(|sample| (sample.ts - ts).abs())
+        nearest(self.samples.iter(), key, ts)
     }
+}
+
+/// See [`History::pieces`]; more than `longest_step` between two samples is a
+/// hole.
+pub fn pieces<'a>(
+    samples: impl Iterator<Item = &'a TimeSeriesData>,
+    key: &str,
+    longest_step: i64,
+) -> Vec<Vec<(i64, f64)>> {
+    let mut pieces: Vec<Vec<(i64, f64)>> = Vec::new();
+    let mut before = None;
+    for sample in samples {
+        let value = sample.values.get(key).filter(|value| value.is_finite());
+        if let Some(value) = value {
+            match pieces.last_mut() {
+                Some(piece) if before.is_some_and(|ts| sample.ts - ts <= longest_step) => {
+                    piece.push((sample.ts, *value));
+                }
+                _ => pieces.push(vec![(sample.ts, *value)]),
+            }
+        }
+        before = value.map(|_| sample.ts);
+    }
+    pieces
+}
+
+/// See [`History::nearest`].
+pub fn nearest<'a>(
+    samples: impl Iterator<Item = &'a TimeSeriesData>,
+    key: &str,
+    ts: i64,
+) -> Option<&'a TimeSeriesData> {
+    samples.filter(|sample| sample.values.contains_key(key)).min_by_key(|sample| (sample.ts - ts).abs())
 }
 
 #[cfg(test)]

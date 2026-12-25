@@ -303,6 +303,7 @@ impl Sidebar {
             }))
             .child(opens("lightbulb", "Tips", view("tips", &[])))
             .child(opens("lock", "Secrets", view("waveconfig", &[("file", "secrets")])))
+            .child(opens("bug", "Debug", view("debug", &[])))
             .child(row("book-open", "Release Notes").ignore_first_click().on_click(cx.listener(
                 |this, _, window, cx| {
                     this.set_popup(None, window, cx);

@@ -469,6 +469,7 @@ fn press(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
 fn run(command: Command, window: &mut Window, cx: &mut App) -> bool {
     let Some(focus) = window.focused(cx).or_else(|| home(window, cx)) else { return false };
     cx.global_mut::<Keys>().declined = false;
+    crate::flight::note(&format!("the command {command:?}"));
     focus.dispatch_action(&RunCommand(command), window, cx);
     !cx.global::<Keys>().declined
 }

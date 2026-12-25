@@ -3,18 +3,22 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.0-pj.35.1"
+version = "1.0.0-pj.35.2"
 edition = "2024"
 rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+blackbox = { path = "crates/blackbox" }
 wave-backend = { path = "crates/wave-backend" }
 wave-term = { path = "crates/wave-term" }
 
 # GPUI with its component library; gpui-webview hosts the system web view.
 gpui-kit = { version = "1.1.0", features = ["tree-sitter-languages"] }
 gpui-webview = "1.1.0"
+# What gpui-kit builds on, named only to have it measure its frames and the work
+# between them. That costs 4 MB for the last events and a few clock reads a frame.
+gpui = { version = "0.3.0", default-features = false, features = ["profiler"] }
 # The version gpui-webview builds on; its API takes wry's own types.
 # `devtools` lets a release build open the inspector, as Wave does.
 wry = { version = "0.57.3", features = ["devtools"] }
@@ -30,6 +34,27 @@ portable-pty = "0.9.0"
 tungstenite = "0.30"
 ureq = { version = "3.6", default-features = false }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+
+# Crashes are read from outside of the program: the handler that notices them,
+# the writer of the dump and what makes a stack with names of it. One set, as
+# their types meet.
+crash-context = "0.8"
+crash-handler = "0.8"
+minidump = "0.28"
+minidump-unwind = { version = "0.28", features = ["debuginfo"] }
+minidump-writer = "0.13"
+memmap2 = "0.9"
+# The cache of Apple's libraries; the version that minidump-unwind has.
+object = { version = "0.40", default-features = false, features = ["std", "read_core", "macho"] }
+# minidump-unwind reads debug information through it.
+tokio = { version = "1.55", features = ["rt"] }
+libc = "0.2"
+mach2 = "0.6"
+# Processes on Linux and Windows; macOS is asked directly.
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+clap = { version = "4.6", features = ["derive"] }
+toml = "1.2"
+wholesym = "0.8"
 
 # Updates are signed with minisign.
 minisign-verify = "0.3"
@@ -85,6 +110,7 @@ similar = "3.3"
 fancy-regex = "0.20"
 
 anyhow = "1.0"
+async-trait = "0.1"
 block2 = "0.6"
 blocking = "1.7"
 base64 = "0.23"

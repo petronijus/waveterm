@@ -57,6 +57,7 @@ Wave: `view/waveconfig/generalsettings.tsx`. Here: `views/config/general.rs`.
 | Path roots, one row for each | same | done | |
 | Sync now, "Last synced …", error | same | done | |
 | Debug mode | same | done | |
+| Crash reports: ask, send or keep here, and the repository | – | done | new here, see `docs/debugging.md` |
 | The cloud button's menu, for settings and layouts | `tab/syncmenu.tsx` | done | see `shell.md` |
 
 ## Connections & Projects

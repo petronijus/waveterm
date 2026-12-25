@@ -111,6 +111,7 @@ the server's hand in every shell, also on other computers.
 ```
 crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI)
 crates/wave-backend/ the Go server: start it, talk to it, a block as a terminal (no UI)
+crates/blackbox/    the recorder: crashes, hangs and vital signs, for any project
 crates/wave-app/    the application: windows, tabs, panes and all views
 assets/web/         the app's own web pages, built from tools/web/
 cmd/, pkg/, db/     the Go server `wavesrv`, the command `wsh`, and their generators
@@ -129,6 +130,8 @@ docs/               plan, development, releases, parity with Wave
 | [`docs/PLAN.md`](docs/PLAN.md) | decisions, phases, risks |
 | [`docs/parity/`](docs/parity/panes.md) | every feature of Wave, and how it is done here |
 | [`docs/development.md`](docs/development.md) | toolchain, setup per OS, checks, troubleshooting |
+| [`docs/debugging.md`](docs/debugging.md) | crashes, hangs and slowness: how Wave tells of them, and how to read it |
+| [`crates/blackbox/`](crates/blackbox/README.md) | the recorder behind that, for other projects |
 | [`docs/release.md`](docs/release.md) | packages, signatures, updates |
 | [`docs/backend/`](docs/backend/connections.md) | how the server makes connections, the escape sequence of the shells |
 | [`AGENTS.md`](AGENTS.md) | rules for coding agents |

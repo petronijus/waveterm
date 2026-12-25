@@ -1,6 +1,7 @@
 //! Controls for the settings people change most. Each writes its key at once;
 //! the text beside them follows.
 
+use blackbox::issue::is_repo;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
@@ -25,6 +26,8 @@ enum Unit {
     FontSize,
     /// The key has milliseconds.
     Seconds,
+    /// `owner/name`; its address on GitHub may be pasted.
+    Repository,
 }
 
 impl Unit {
@@ -46,6 +49,11 @@ impl Unit {
         let number = || typed.parse::<f64>().ok().filter(|number| number.is_finite());
         match self {
             Self::Text => Some(typed.into()),
+            Self::Repository => {
+                let name =
+                    typed.trim_start_matches("https://github.com/").trim_end_matches('/').trim_end_matches(".git");
+                is_repo(name).then(|| name.into())
+            }
             Self::FontSize => number().map(|size| whole(size.clamp(4.0, 64.0))),
             Self::Seconds => number().filter(|seconds| *seconds > 0.0).map(|seconds| whole((seconds * 1000.0).round())),
         }
@@ -89,6 +97,7 @@ pub struct GeneralView {
     webdav_user: Field,
     folder: Field,
     interval: Field,
+    repository: Field,
     mode: SyncMode,
     roots: Vec<Root>,
     status: Option<Result<SyncStatusData, SharedString>>,
@@ -106,6 +115,7 @@ impl GeneralView {
         let webdav_user = field("sync:webdavuser", Unit::Text, "");
         let folder = field("sync:folder", Unit::Text, "waveterm-sync");
         let interval = field("sync:intervalms", Unit::Seconds, "60");
+        let repository = field("debug:reportrepo", Unit::Repository, "owner/name");
         let config = cx.subscribe_in(&AppState::entity(cx), window, |this, _, event, window, cx| {
             if matches!(event, AppEvent::Config) {
                 this.follow(window, cx);
@@ -121,6 +131,7 @@ impl GeneralView {
             webdav_user,
             folder,
             interval,
+            repository,
             mode: if has_folder { SyncMode::Folder } else { SyncMode::WebDav },
             roots: Vec::new(),
             status: None,
@@ -144,7 +155,7 @@ impl GeneralView {
         Field { key, unit, input, shown: String::new(), _events: events }
     }
 
-    fn fields(&mut self) -> [&mut Field; 7] {
+    fn fields(&mut self) -> [&mut Field; 8] {
         [
             &mut self.font_size,
             &mut self.threshold,
@@ -153,6 +164,7 @@ impl GeneralView {
             &mut self.webdav_user,
             &mut self.folder,
             &mut self.interval,
+            &mut self.repository,
         ]
     }
 
@@ -380,6 +392,30 @@ impl GeneralView {
             )
     }
 
+    fn render_reports(&self, cx: &App) -> impl IntoElement {
+        let when = AppState::config(cx).settings.debug_reports.clone();
+        let choices = [("ask", "Ask"), ("always", "Send"), ("never", "Keep here")];
+        let choices = choices.map(|(value, label)| {
+            let choose = move |window: &mut Window, cx: &mut App| set("debug:reports", value.into(), window, cx);
+            choice(value, label, when == value, choose, cx)
+        });
+        let choices =
+            div().flex().gap_1().p_0p5().rounded(cx.theme().radius).bg(Colors::get(cx).hover).children(choices);
+        section("Crash reports")
+            .child(row("After a crash", div().flex().child(choices)))
+            .child(help(
+                "Crashes, hangs and errors are recorded on this computer; the Debug pane shows them. One that is sent \
+                 becomes an issue on GitHub, without your log, files and what is in your terminals.",
+                cx,
+            ))
+            .child(row("Repository", self.repository.show("Repository", false)))
+            .child(help(
+                "Who can see it can see the reports, and it has to have issues turned on. Sent with gh when that is \
+                 signed in, and otherwise from your browser.",
+                cx,
+            ))
+    }
+
     fn render_roots(&self, is_disabled: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let add = cx.listener(|this, _, window, cx| {
             let root = Self::root("", "", window, cx);
@@ -520,6 +556,7 @@ impl Render for GeneralView {
                     .child(help("Syncs config, workspaces, tabs and layout across your machines.", cx))
                     .child(self.render_sync(cx)),
             )
+            .child(self.render_reports(cx))
             .child(
                 section("Debug")
                     .child(switch(
@@ -584,6 +621,8 @@ mod tests {
         assert_eq!(Unit::Seconds.read("45"), Some(json!(45_000)));
         assert_eq!(Unit::Seconds.read("0"), None);
         assert_eq!(Unit::Text.read(" ~/Sync "), Some(json!("~/Sync")));
+        assert_eq!(Unit::Repository.read("https://github.com/me/tool.git"), Some(json!("me/tool")));
+        assert_eq!(Unit::Repository.read("tool"), None);
     }
 
     #[test]

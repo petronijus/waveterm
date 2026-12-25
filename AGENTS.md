@@ -18,6 +18,9 @@ machines in it.
 - **Idle costs nothing.** No timers, polling or animation frames while
   nothing changes. A pane that is not drawn takes no screens: the session
   announces a change once and stays quiet until `Session::screen` is called.
+  The exceptions are the recorder's (`docs/debugging.md`): its guard looks once a
+  second, Linux and Windows ask the main loop every two, and the Debug pane reads the
+  numbers every ten while it is seen.
 - **The UI thread never waits.** PTY reads and writes, process waits and
   network calls run on their own threads or GPUI's background executor. The
   emulator's lock is held only to feed it or to read a screen.
@@ -39,6 +42,8 @@ machines in it.
   messages; they load nothing from the network and never see `wavesrv`'s key.
 - `unsafe` needs a `SAFETY` comment (clippy enforces it). The one on
   `Emulator` must be checked again whenever the `libghostty-vt` revision moves.
+- What `flight::note` and `blackbox::set` get can end in a public issue: kinds and
+  numbers, never a path, an address, a title or what somebody typed.
 - All code, comments, docs, logs, commit messages and UI strings are in
   English.
 - Never commit, print or log secrets.
@@ -73,6 +78,8 @@ crates/wave-term/   terminal session: emulator, PTY, screen, key encoding (no UI
 crates/wave-backend/ the Go server: start it, talk to it, a block as a terminal (no UI)
   src/store.rs      a tab, its blocks and their layout in Wave's store
   src/generated.rs  the RPC, written by `just gen`; never edited by hand
+crates/blackbox/    the recorder: crashes, hangs, vital signs, GitHub issues; knows
+                    nothing about Wave, other projects use it too
 crates/wave-app/    the application
   src/state.rs      what all windows share: `wavesrv`'s state, configuration, events
   src/backend.rs    the thread that starts `wavesrv` and writes to its store
@@ -88,6 +95,7 @@ crates/wave-app/    the application
   src/keys.rs       Wave's key bindings and commands
   src/connections/  other computers: state, questions, the button in a header
   src/aipanel/      Wave AI
+  src/flight/       Wave's side of the recorder: what it notes, measures and asks
   src/updater.rs    new versions: find, check, put in place
   src/package.rs    how this copy was packaged; name and version
   src/vault.rs      seals Wave's secrets with a key from the system's keychain
@@ -130,4 +138,4 @@ tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
 - Git identity: `petronijus <petronijus@bastla.com>`.
 
 Details, per-OS setup and troubleshooting: `docs/development.md`. Releases:
-`docs/release.md`.
+`docs/release.md`. Crashes and slowness: `docs/debugging.md`.

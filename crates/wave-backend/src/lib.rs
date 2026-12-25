@@ -22,7 +22,7 @@ pub use chat::{
 };
 pub use client::{Caller, Client, ConnectError, FileContent, FileStream, Request, RpcError, Stream, Subscription};
 pub use json::{Meta, ORef};
-pub use server::{Connector, Server, ServerEvent, ServerOptions, StartError};
+pub use server::{Connector, LastWords, Server, ServerEvent, ServerOptions, StartError};
 pub use terminal::{BlockTerminal, TerminalEvent, TerminalLook, TerminalNotify, open_terminal};
 
 pub mod rpc {

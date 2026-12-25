@@ -2597,6 +2597,10 @@ pub struct SettingsType {
     pub debug_pprofmemprofilerate: Option<i64>,
     #[serde(rename = "debug:webglstatus", skip_serializing_if = "is_default")]
     pub debug_webglstatus: bool,
+    #[serde(rename = "debug:reports", skip_serializing_if = "is_default")]
+    pub debug_reports: String,
+    #[serde(rename = "debug:reportrepo", skip_serializing_if = "is_default")]
+    pub debug_reportrepo: String,
     #[serde(rename = "tsunami:*", skip_serializing_if = "is_default")]
     pub tsunami_all: bool,
     #[serde(rename = "tsunami:scaffoldpath", skip_serializing_if = "is_default")]

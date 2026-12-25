@@ -12,6 +12,8 @@ pub const NAME: &str = "Wave";
 pub const PROGRAM: &str = "waveterm";
 /// From `Cargo.toml`, the only place that has it.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// When the code of this build was committed, in seconds since 1970.
+const BUILT: Option<&str> = option_env!("WAVETERM_BUILT");
 /// The file that names the kind.
 const MARK: &str = "package";
 
@@ -77,6 +79,11 @@ impl Kind {
 pub fn kind() -> Option<Kind> {
     static KIND: OnceLock<Option<Kind>> = OnceLock::new();
     *KIND.get_or_init(|| Kind::named(&std::fs::read_to_string(resources()?.join(MARK)).ok()?))
+}
+
+/// None when `cargo` built it.
+pub fn built() -> Option<jiff::Timestamp> {
+    jiff::Timestamp::from_second(BUILT?.parse().ok()?).ok()
 }
 
 /// What the app's directories are called. A build from `cargo` has its own, so

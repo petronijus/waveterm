@@ -42,6 +42,8 @@ const READY: &str = "WAVESRV-ESTART";
 const EVENT: &str = "WAVESRV-EVENT:";
 /// And the one that says that the data directory is in use.
 const LOCKED: &str = "error acquiring wave lock";
+/// Of a crash with very many goroutines the first ones matter.
+const LONGEST_CRASH: usize = 256 << 10;
 const LOCK_RETRY_DELAY: Duration = Duration::from_millis(50);
 /// The first settings of a new configuration: Wave's usage statistics go to
 /// Wave's makers, and this is not their app.
@@ -73,7 +75,7 @@ pub struct ServerOptions {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServerEvent {
     /// It ended by itself, for this reason, and is started again.
-    Ended(String),
+    Ended { reason: String, last_words: LastWords },
     /// It runs again. Its clients find it by themselves.
     Restarted,
     /// It keeps ending, see [`Connector::try_again`].
@@ -81,6 +83,17 @@ pub enum ServerEvent {
     /// `wavesrv` asks the application for some things in its log, not over the
     /// RPC, for example `electron:newwindow`.
     Asked { what: String, data: Value },
+}
+
+/// What is left of a `wavesrv` that ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LastWords {
+    pub version: String,
+    /// The status or the signal.
+    pub status: String,
+    /// From the first line of a crash on, with the stacks; without a crash the
+    /// last lines of its log.
+    pub said: String,
 }
 
 type EventHandler = Arc<dyn Fn(ServerEvent) + Send + Sync>;
@@ -219,15 +232,18 @@ struct Running {
 
 impl Running {
     /// Returns why it ended.
-    fn wait(&self) -> String {
+    fn wait(&self) -> (String, LastWords) {
+        let version = self.version.clone();
         let status = match self.child.wait() {
             Ok(status) => status,
-            Err(error) => return error.to_string(),
+            Err(error) => return (error.to_string(), LastWords { version, ..Default::default() }),
         };
         // The end of its log may still be on its way. A program that it left
         // behind can hold the log open for ever.
         let _ = self.log_ended.recv_timeout(LOG_LIMIT);
-        self.log.lock().reason(&status.to_string(), status.code())
+        let log = self.log.lock();
+        let last_words = LastWords { version, status: status.to_string(), said: log.said() };
+        (log.reason(&status.to_string(), status.code()), last_words)
     }
 }
 
@@ -254,13 +270,13 @@ impl Supervisor {
         let mut delays = self.restart_delays.iter();
         loop {
             let start = Instant::now();
-            let mut reason = running.wait();
+            let (mut reason, last_words) = running.wait();
             self.place.set_down();
             if self.state.lock().is_stopping {
                 return;
             }
             tracing::error!(reason, "wavesrv ended by itself");
-            on_event(ServerEvent::Ended(reason.clone()));
+            on_event(ServerEvent::Ended { reason: reason.clone(), last_words });
             if start.elapsed() > STEADY {
                 delays = self.restart_delays.iter();
             }
@@ -404,14 +420,21 @@ impl Supervisor {
 #[derive(Default)]
 struct LogTail {
     last: VecDeque<String>,
-    /// Go's own words when a program crashes; its stacks follow.
-    crash: Option<String>,
+    /// Go's own words when a program crashes, and the stacks that follow.
+    crash: String,
 }
 
 impl LogTail {
     fn push(&mut self, line: &str) {
-        if self.crash.is_none() && ["panic: ", "fatal error: "].iter().any(|start| line.starts_with(start)) {
-            self.crash = Some(line.into());
+        // A signal in C code is told as `SIGSEGV: segmentation violation`.
+        let starts = || {
+            let start = line.split_once(": ").map_or("", |(start, _)| start);
+            let is_signal = start.starts_with("SIG") && start.chars().all(|letter| letter.is_ascii_uppercase());
+            is_signal || ["panic", "fatal error"].contains(&start)
+        };
+        if (!self.crash.is_empty() || starts()) && self.crash.len() < LONGEST_CRASH {
+            self.crash += line;
+            self.crash.push('\n');
         }
         self.last.push_back(line.into());
         if self.last.len() > LAST_LINES {
@@ -423,11 +446,16 @@ impl LogTail {
         self.last.iter().map(String::as_str).collect::<Vec<_>>().join("\n")
     }
 
+    fn said(&self) -> String {
+        if self.crash.is_empty() { self.text() } else { self.crash.clone() }
+    }
+
     /// Its last line says something only when it ended with an error of its own.
     fn reason(&self, status: &str, code: Option<i32>) -> String {
+        let crash = self.crash.lines().next();
         let line = match code {
-            Some(0) | None => self.crash.as_ref(),
-            Some(_) => self.crash.as_ref().or(self.last.back()),
+            Some(0) | None => crash,
+            Some(_) => crash.or(self.last.back().map(String::as_str)),
         };
         line.map_or_else(|| status.into(), |line| format!("{status}: {line}"))
     }
@@ -508,6 +536,7 @@ mod tests {
             log.push(&format!("goroutine {line}"));
         }
         assert_eq!(log.reason("exit status: 2", Some(2)), "exit status: 2: panic: out of cheese");
+        assert!(log.said().starts_with("panic: out of cheese\ngoroutine 0\n"));
         assert_eq!(log.last.len(), LAST_LINES);
     }
 
@@ -529,7 +558,8 @@ mod tests {
             let _ = sender.send(event);
         };
         let server = Server::start_with(&options, &[Duration::ZERO; 2], on_event).unwrap();
-        let ended = ServerEvent::Ended("exit status: 7: no luck".into());
+        let last_words = LastWords { version: "1".into(), status: "exit status: 7".into(), said: "no luck".into() };
+        let ended = ServerEvent::Ended { reason: "exit status: 7: no luck".into(), last_words };
         let next = || events.recv_timeout(Duration::from_secs(10)).unwrap();
         for _ in 0..2 {
             assert_eq!((next(), next()), (ended.clone(), ServerEvent::Restarted));

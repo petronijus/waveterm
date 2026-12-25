@@ -15,7 +15,7 @@ use wave_backend::rpc::{FullConfigType, WaveEvent, event};
 use wave_backend::{Client, Connector, RpcError, ServerEvent, Subscription as Listening};
 
 use crate::backend::{Backend, Started};
-use crate::{connections, theme, vault};
+use crate::{connections, flight, theme, vault};
 
 pub enum Status {
     Starting,
@@ -139,6 +139,11 @@ impl AppState {
     }
 
     fn set_health(&mut self, health: Health, cx: &mut Context<Self>) {
+        flight::note(match health {
+            Health::Fine | Health::Restarted(_) => "wavesrv runs",
+            Health::Restarting(_) => "wavesrv is started again",
+            Health::Stopped(_) => "wavesrv keeps ending",
+        });
         self.health = health;
         cx.emit(AppEvent::Health);
         cx.notify();
@@ -149,7 +154,10 @@ impl AppState {
             (ServerEvent::Asked { what, data }, _) => {
                 return cx.emit(AppEvent::Asked { what: what.into(), data });
             }
-            (ServerEvent::Ended(reason), _) => Health::Restarting(reason.into()),
+            (ServerEvent::Ended { reason, last_words }, _) => {
+                flight::server_failed(last_words);
+                Health::Restarting(reason.into())
+            }
             (ServerEvent::GaveUp(reason), _) => Health::Stopped(reason.into()),
             (ServerEvent::Restarted, Health::Restarting(reason) | Health::Stopped(reason)) => {
                 Health::Restarted(reason.clone())
