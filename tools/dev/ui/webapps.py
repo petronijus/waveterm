@@ -5,6 +5,7 @@ pictures, as they are native views: how they look was seen in a browser."""
 from __future__ import annotations
 
 import json
+import os
 import platform
 import sys
 from pathlib import Path
@@ -154,6 +155,9 @@ def drawings(panes: Panes) -> None:
 
 
 def virtual_dom(panes: Panes) -> None:
+    if os.name == "nt":
+        # Python has no such sockets there.
+        return
     kit, app = panes.kit, panes.app
     (kit.home / "program.py").write_text(PROGRAM)
     app.run_in_shell(f"{sys.executable} program.py 2> trouble; echo done > over")
@@ -187,6 +191,9 @@ def tsunami(panes: Panes) -> None:
     (source / "app.go").write_text("package main\n")
     manifest = {"appmeta": {"title": "The Clock", "shortdesc": "Shows the time", "icon": "clock"}}
     (source / "manifest.json").write_text(json.dumps(manifest))
+    if os.name == "nt":
+        # What stands in for the built program is a script, and has to be an `.exe`.
+        return
     program = cached(home, "clock")
     program.parent.mkdir(parents=True)
     program.write_text(BUILT.format(python=sys.executable, seen=home / "asked"))

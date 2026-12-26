@@ -79,6 +79,20 @@ class Panes:
     def key(self, key: str) -> None:
         self.app.do(f"key {MAIN_KEY}-{key}")
 
+    def press(self, target: str) -> None:
+        """A button that works only once the page has told so."""
+
+        def is_pressed() -> bool:
+            try:
+                self.app.do(f"click {target}")
+            except AssertionError as error:
+                if "is disabled" not in str(error):
+                    raise
+                return False
+            return True
+
+        wait_for(f"{target} to work", is_pressed)
+
     def wsh(self, arguments: str) -> str:
         """Leaves the keyboard in the shell."""
         self.asked += 1
@@ -132,10 +146,8 @@ def controls(panes: Panes) -> None:
     app.do(f"type localhost:{site.port}/two")
     app.do("key enter")
     site.wait("/two")
-    app.do("wait 300")
-    app.do('click role:button label:"Back"')
-    app.do("wait 300")
-    app.do('click role:button label:"Forward"')
+    panes.press('role:button label:"Back"')
+    panes.press('role:button label:"Forward"')
     app.do("wait 300")
     app.do('click role:button label:"Reload"')
     site.wait("/two")

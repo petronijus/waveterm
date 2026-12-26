@@ -92,9 +92,9 @@ def magnify(kit: Kit, panes: Panes) -> None:
     large = max(panes.all(), key=lambda pane: pane["width"])
     assert large["width"] > 1.5 * small["width"], f"{small} did not grow: {large}"
     app.shot("magnified")
-    panes.press('role:button label:"Minimize"')
+    panes.press('role:button label:"Minimize" within=tab')
     app.do(f"key {MAIN_KEY}-m")
-    wait_for("the key to magnify", lambda: panes.find('role:button label:"Minimize"'))
+    wait_for("the key to magnify", lambda: panes.find('role:button label:"Minimize" within=tab'))
     app.do(f"key {MAIN_KEY}-m")
     app.do("wait 300")
     assert panes.all()[1]["width"] == small["width"], "it should be as before"
@@ -207,11 +207,10 @@ def turn(kit: Kit, panes: Panes) -> None:
 def starter(kit: Kit, panes: Panes) -> None:
     """What `wavesrv` queues after the welcome: its first layout, here for a
     tab with three panes, between two runs."""
-    database = next(path for path in kit.home.rglob("waveterm.db"))
     term = {"view": "term", "controller": "shell"}
     blocks = [term, {"view": "launcher"}, term, {"view": "launcher"}]
     places = [[0], [1], [1, 1], [1, 2]]
-    with contextlib.closing(sqlite3.connect(database)) as store, store:
+    with contextlib.closing(sqlite3.connect(kit.store)) as store, store:
         tab_id, tab = store.execute("SELECT oid, data FROM db_tab").fetchone()
         tab = json.loads(tab)
         actions: list[dict] = [{"actiontype": "clear", "actionid": str(uuid.uuid4()), "blockid": ""}]

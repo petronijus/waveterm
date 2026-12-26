@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import base64
 import http.server
+import json
 import os
 import subprocess
 import threading
+from pathlib import Path
 
 from kit import BASH, Kit, wait_for
 
@@ -119,10 +121,14 @@ def scenario(kit: Kit) -> None:
     projects = kit.config / "projects.json"
     button("Bookmark folder as project")
     appears('role:button label:"Remove project bookmark"')
-    assert "/work" in projects.read_text(), "the folder is not among the projects"
+
+    def folders() -> list[str]:
+        return [Path(project["path"]).name for project in json.loads(projects.read_text()).values()]
+
+    assert "work" in folders(), "the folder is not among the projects"
     button("Remove project bookmark")
     appears('role:button label:"Bookmark folder as project"')
-    assert "/work" not in projects.read_text(), "the folder is still among the projects"
+    assert "work" not in folders(), "the folder is still among the projects"
     step("the star adds the folder to the projects, and takes it out again")
 
     lines[1], lines[30] = "line two", "line thirty-one"

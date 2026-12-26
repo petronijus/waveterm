@@ -124,7 +124,8 @@ def position(app: App, column: int, row: int) -> tuple[int, int]:
 
 
 def search(kit: Kit, app: App) -> None:
-    app.run_in_shell("printf '\\033[2J\\033[H'; seq 1 1500")
+    app.run_in_shell("printf '\\033[2J\\033[H'; seq 1 1500; echo yes > ~/counted")
+    wait_for("the numbers", lambda: kit.written("counted") == "yes")
     app.do("wait 500")
     app.do(f"key {MAIN_KEY}-f")
     app.do("type 299")
@@ -144,6 +145,8 @@ def search(kit: Kit, app: App) -> None:
 
 
 def header(kit: Kit, app: App) -> None:
+    if os.name == "nt":
+        return kit.step("skipped: Git Bash names folders in its own way, `/c/Users/…`")
     (kit.home / "a folder").mkdir()
     folder = 'role:button label:"Change folder: ~"'
     wait_for("the shell to say where it is", lambda: there(app, folder))

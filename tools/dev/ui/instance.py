@@ -50,7 +50,10 @@ def hand_over(kit: Kit) -> None:
     wait_for("another window", lambda: windows(app) == 2)
     kit.step("a second start opens a window in the first one, and ends")
 
-    with tempfile.TemporaryDirectory(prefix="wn-ui-", dir=None if os.name == "nt" else "/tmp") as directory:
+    # The server may still hold its files for a moment after the app has ended.
+    with tempfile.TemporaryDirectory(
+        prefix="wn-ui-", dir=None if os.name == "nt" else "/tmp", ignore_cleanup_errors=True
+    ) as directory:
         home = Path(directory).resolve()
         config = home / ".config" / "waveterm-dev"
         config.mkdir(parents=True)
@@ -117,9 +120,8 @@ def not_answered(kit: Kit) -> None:
 
 def scenario(kit: Kit) -> None:
     hand_over(kit)
-    if os.name == "nt":
-        assert kit.app
-        return kit.app.process.kill()
-    end_by_signal(kit)
+    if os.name != "nt":
+        end_by_signal(kit)
     recover(kit)
-    not_answered(kit)
+    if os.name != "nt":
+        not_answered(kit)

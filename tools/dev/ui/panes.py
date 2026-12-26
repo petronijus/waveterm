@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from kit import MAIN_KEY, Kit, wait_for
 
 SETTINGS: dict = {}
@@ -31,6 +33,8 @@ def work(kit: Kit) -> None:
     wait_for("keys with other meanings to reach the program", lambda: written("keys") == "a\t^[[Z^[[21;2~^[b")
     app.run_in_shell("sh -c 'echo yes > running; exec sleep 600'")
     wait_for("the program to start", lambda: written("running") == "yes")
+    # On Windows it takes a while to become `sleep`, and is deaf meanwhile.
+    app.do("wait 700" if os.name == "nt" else "wait 50")
     app.do("key ctrl-c")
     app.run_in_shell("echo yes > interrupted")
     wait_for("Ctrl-C to interrupt the program", lambda: written("interrupted") == "yes")

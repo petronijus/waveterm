@@ -5,7 +5,9 @@ the plots change through `wsh`, and signals are not sent."""
 
 from __future__ import annotations
 
+import os
 import subprocess
+from pathlib import Path
 
 from kit import BASH, Kit, wait_for
 
@@ -61,7 +63,8 @@ def scenario(kit: Kit) -> None:
     assert find("role:row"), "nothing is there after scrolling"
     app.shot("monitor-scrolled")
 
-    sleeper = subprocess.Popen(["sleep", "86400"])
+    sleep = Path(BASH).parents[1] / "usr" / "bin" / "sleep.exe" if os.name == "nt" else Path("sleep")
+    sleeper = subprocess.Popen([sleep, "86400"])
     number = str(sleeper.pid)
     try:
         app.do('click role:button label:"Search"')
@@ -75,10 +78,10 @@ def scenario(kit: Kit) -> None:
         wait_for("the sleeping process again", lambda: pids() == [sleeper.pid])
         step("the filter finds a process, and Escape ends it")
 
-        app.do(f'click role:row label:"{number} sleep"')
+        app.do(f'click role:row label:"{number} {sleep.name}"')
         app.do('click role:button label:"Updating. Click to pause"')
         appears('role:button label:"Paused. Click to resume"')
-        subprocess.run(["kill", str(sleeper.pid)], check=True)
+        sleeper.terminate()
         sleeper.wait()
         app.do("wait 2500")
         assert pids() == [sleeper.pid], "the paused list changed"

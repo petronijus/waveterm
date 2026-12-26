@@ -88,6 +88,10 @@ class App:
         return reply
 
     def run_in_shell(self, line: str) -> None:
+        # Git Bash may lose the first key after its console got another size for
+        # the first time, in any terminal: here that is a space.
+        if os.name == "nt":
+            self.do("key space")
         self.do(f"type {line}")
         self.do("key enter")
 
@@ -153,12 +157,21 @@ class Kit:
         self.name, self.home, self.wavesrv, self.port = name, home, wavesrv, port
         self.config = home / ".config" / "waveterm-dev"
         self.app: App | None = None
+        data = {
+            "darwin": "Library/Application Support/waveterm-dev",
+            "win32": "AppData/Local/waveterm-dev/Data",
+        }.get(sys.platform, ".local/share/waveterm-dev")
+        # Wave's store, there once the app has started. A search for it would
+        # stumble over what an app that has just ended is still clearing up.
+        self.store = home / data / "db" / "waveterm.db"
+        # For every start of the app.
+        self.variables: dict[str, str] = {}
 
     def start(self, program: Path | None = None, **variables: str) -> App:
         """Starts the app, again after it ended; `program` is not the one that
         cargo just built."""
         assert self.app is None or self.app.process.poll() is not None, "the app still runs"
-        self.app = App(self.home, self.wavesrv, program, variables)
+        self.app = App(self.home, self.wavesrv, program, self.variables | variables)
         return self.app
 
     def written(self, name: str) -> str:

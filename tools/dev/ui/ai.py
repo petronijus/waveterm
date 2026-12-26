@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import http.server
 import json
+import os
 import struct
 import threading
 import time
@@ -52,7 +53,7 @@ class Model:
                 model.requests.append(request | {"path": self.path})
                 try:
                     model.answer(self, request)
-                except (BrokenPipeError, ConnectionResetError):
+                except ConnectionError:
                     model.stopped.set()
 
             def log_message(self, *_: object) -> None:
@@ -206,14 +207,15 @@ def set_up(kit: Kit, model: Model) -> App:
 def answers(kit: Kit, app: App, model: Model) -> None:
     app.do(f"key {MAIN_KEY}-shift-a")
     app.do("wait 300")
-    app.do("key ctrl-shift-0")
+    # Windows keeps Ctrl-Shift-0 for itself.
+    app.do(f"key {MAIN_KEY}-0" if os.name == "nt" else "key ctrl-shift-0")
     app.do("wait 300")
     request = ask(app, model, "show a table")
     assert request["path"] == "/large" and request.get("tools"), "the first mode has tools"
     wait_for_control(app, BUTTON.format("Copy Message"))
     app.do("wait 300")
     app.shot("ai-answer")
-    kit.step("Ctrl-Shift-0 opens the panel for typing, and an answer is Markdown")
+    kit.step("a key opens the panel for typing, and an answer is Markdown")
 
     press(app, BUTTON.format("AI Mode: Fake Large"))
     wait_for_control(app, BUTTON.format("Fake Small"))

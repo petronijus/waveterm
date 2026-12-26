@@ -22,8 +22,7 @@ def read(kit: Kit, name: str) -> dict:
 
 def leave_only_settings(kit: Kit) -> None:
     """In the store, while the app is not there: one pane, with the settings."""
-    (store,) = kit.home.rglob("waveterm.db")
-    with closing(sqlite3.connect(store)) as database, database:
+    with closing(sqlite3.connect(kit.store)) as database, database:
 
         def change(table: str, name: str, changes: dict) -> None:
             row = database.execute(f"SELECT data FROM db_{table} WHERE oid = ?", (name,)).fetchone()

@@ -101,9 +101,8 @@ def make_files(directory: Path) -> None:
 
 def show_file(kit: Kit, meta: dict) -> None:
     """Makes the terminal of the ended app a pane of another kind."""
-    stores = list(kit.home.rglob("waveterm.db"))
-    assert len(stores) == 1, f"one store was expected, not {stores}"
-    store = sqlite3.connect(stores[0])
+    assert kit.store.is_file(), "the store is not where it was expected"
+    store = sqlite3.connect(kit.store)
     with store:
         store.execute("UPDATE db_block SET data = json_set(data, '$.meta', json(?))", [json.dumps(meta)])
     store.close()
