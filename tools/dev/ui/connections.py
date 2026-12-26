@@ -214,9 +214,16 @@ def lose(kit: Kit, host: Host) -> None:
         app.do('click role:button label:"Reconnect now"')
     wait_for("the connection to come back", lambda: is_there(kit, f'label:"Connected to {host.name}"'))
     wait_for("the notice to go", lambda: not is_there(kit, "id:connection-notice"))
-    app.do("wait 500")
-    app.run_in_shell("echo $$ > ~/kept")
-    wait_for("a shell", lambda: host.written("kept") != "")
+
+    def answers() -> bool:
+        # Until wavesrv has noticed the loss, the connection still counts as there and no
+        # notice shows for a moment. What is typed then is lost, maybe half of a line.
+        app.do("key ctrl-c")
+        app.run_in_shell("echo $$ > ~/kept")
+        app.do("wait 300")
+        return host.written("kept") != ""
+
+    wait_for("a shell", answers)
     assert host.written("kept") == host.written("shell"), "it is another shell"
     kit.step("a lost connection comes back with its shell")
 
