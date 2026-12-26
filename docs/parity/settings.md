@@ -81,7 +81,7 @@ Here: `views/config/secrets.rs`, `vault.rs`.
 | Add with a checked name; Escape and Cancel go back | same | done | |
 | Value hidden until "Show Secret"; replace, delete | same | different | an untouched value cannot be saved; in Wave that replaces the secret with nothing |
 | Notice when Linux has no secret manager | same | done | |
-| Encryption | `emain/emain-wsh.ts` | different | AES-256-GCM with a random key in the keychain of the system (Secret Service on Linux). On Linux without one it fails instead of writing with a known key. Secrets of Wave cannot be read, and need not be: this app has a configuration of its own |
+| Encryption | `emain/emain-wsh.ts` | different | AES-256-GCM with a random key in the keychain of the system (Secret Service on Linux). On Linux without one it fails instead of writing with a known key. Those that Wave sealed are opened too (`vault/electron.rs`) and get the new key when one of them changes; only a key in KWallet is out of reach |
 | WebDAV password as the secret `sync_webdavpassword` | `generalsettings.tsx` | missing | to do: the fork's committed `wavesrv` still reads `sync:webdavpassword`, a name its own store refuses, so WebDAV cannot sign in. The new name is only in an uncommitted change (`pkg/wsync/scheduler.go`) |
 
 ## Themes and tab flags

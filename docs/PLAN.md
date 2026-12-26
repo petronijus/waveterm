@@ -117,13 +117,14 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] The app is Wave: name, bundle identifier, data and settings in place
 - [x] Crashes, hangs and slowness are recorded, seen in the app and sent as GitHub issues; proven on macOS
 - [x] The recorder alone proven on Linux: its tests with real crashes and hangs on Debian 13 (arm64)
-- [ ] The recorder proven on Windows, and inside the app on Linux
-- [ ] Tested in daily use on the Mac, as `1.0.0-pj.35.N`, before anything is released
+- [x] The recorder proven inside the app on Linux
+- [ ] The recorder proven on Windows
+- [x] Tested in daily use on the Mac, as `1.0.0-pj.35.N`, before anything is released
 - [ ] Secrets sealed by the Electron app can be read (its `safeStorage`: Keychain, DPAPI, Secret Service); until then they have to be entered again
 - [ ] 0.14.6-pj.35 updates itself to `1.0.0-pj.36`, and that to `1.0.1`: proven on a test release
 - [ ] On Windows the installer replaces the Electron app instead of standing beside it
 - [ ] `docs/parity/` read again: rows that compare two installed apps
-- [ ] waveterm-next archived
+- [x] waveterm-next archived
 
 ## Ideas
 

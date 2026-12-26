@@ -69,16 +69,22 @@ release signed with the old one in between.
 
 ## From 0.14 to 1.0
 
-Not done yet, see `docs/PLAN.md`. The Electron app finds updates in its own way:
+An installed 0.14 finds updates in its own way: it takes only versions of its channel, `pj`, and
+reads `pj-mac.yml`, `pj.yml` (Windows) or `pj-linux.yml` from the release. So there was
+one release for it, `1.0.0-pj.36`, and `just sign-packages` writes these files beside
+the packages of any version with that channel (`tools/package/electron.py`). Upload them
+with the rest. From `1.0.1` on versions are plain, and everybody gets them. Whoever
+still has 0.14 goes through `1.0.0-pj.36`, so that release has to stay.
 
-- It takes only versions of its channel, `pj`, and reads `pj-mac.yml` (or `pj.yml`,
-  `pj-linux.yml`) from the release. So the first release has to be `1.0.0-pj.36` and
-  bring that file along. The next one is a plain `1.0.1`, which everybody gets.
-- macOS accepts it because the bundle has the same identifier and is signed by the
-  same team.
+What the old updater does with a package, and what ours have for it:
 
-Until that release, test builds are called `1.0.0-pj.35.1`, `1.0.0-pj.35.2` and so on:
-newer than 0.14.6 and older than `1.0.0-pj.36`, so they get it as an update.
+- **macOS**: it accepts a bundle with the same identifier, signed by the same team.
+- **Windows**: it runs the installer with `--updated`, which then asks nothing, removes the old app
+  with its own uninstaller and leaves data and settings alone.
+- **AppImage**: it starts the new file once with `APPIMAGE_EXIT_AFTER_INSTALL` and waits for
+  its end; `AppRun` ends at once.
+- **deb, rpm, pacman**: `/usr/bin/waveterm` belonged to no package. `tools/package/linux/command.sh`
+  puts the new link there after the old package has taken its own away.
 
 ## macOS
 
@@ -106,7 +112,9 @@ releases.
 ## Linux
 
 Build on the oldest system that shall run it, as the packages ask for the glibc
-of the build. Besides the toolchain it needs `mksquashfs` (`squashfs-tools`);
+of the build. For releases that is Debian 12, in the container that
+`tools/package/linux/Dockerfile` describes; its first lines have the two commands. Elsewhere,
+besides the toolchain it needs `mksquashfs` (`squashfs-tools`);
 nfpm and the start of the AppImage are fetched once, with fixed checksums.
 
 ```sh
