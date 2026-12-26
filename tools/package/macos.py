@@ -150,7 +150,7 @@ def notarize(file: Path, credentials: list[str]) -> None:
     say(f"waiting for Apple's notary: {file.name}")
     command = ["xcrun", "notarytool", "submit", str(file), "--wait", "--timeout", "1h", *credentials]
     # Not through run(): a failure would print the command with the password.
-    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
     if done.returncode or "status: Accepted" not in done.stdout:
         raise Problem(f"Apple's notary did not accept {file.name}:\n{done.stdout}")
 

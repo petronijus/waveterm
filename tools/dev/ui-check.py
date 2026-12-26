@@ -40,7 +40,10 @@ def main() -> int:
         return 2
     subprocess.run(["cargo", "build", "--locked", "--features", "driver"], cwd=kit.ROOT, check=True)
     wavesrv = subprocess.run(
-        [sys.executable, kit.ROOT / "tools" / "backend" / "build.py"], check=True, stdout=subprocess.PIPE, text=True
+        [sys.executable, kit.ROOT / "tools" / "backend" / "build.py"],
+        check=True,
+        stdout=subprocess.PIPE,
+        encoding="utf-8",
     ).stdout.strip()
     kit.SHOTS.mkdir(parents=True, exist_ok=True)
 

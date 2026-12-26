@@ -72,7 +72,7 @@ class Package:
 
 
 def version() -> str:
-    text = (ROOT / "Cargo.toml").read_text()
+    text = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
     match = re.search(r'^\[workspace\.package\]$[^\[]*?^version = "([^"]+)"$', text, re.MULTILINE)
     if not match:
         raise Problem("Cargo.toml has no version in [workspace.package]")
@@ -96,7 +96,7 @@ def run(*command: str | Path, **options) -> subprocess.CompletedProcess:
 
 
 def answer(*command: str | Path, **options) -> str:
-    return run(*command, stdout=subprocess.PIPE, text=True, **options).stdout.strip()
+    return run(*command, stdout=subprocess.PIPE, encoding="utf-8", **options).stdout.strip()
 
 
 def fresh(directory: Path) -> Path:

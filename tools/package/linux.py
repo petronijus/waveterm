@@ -165,7 +165,7 @@ def system_package(package: Package, tree: Path, kind: str) -> Path:
     }
     # Every JSON file is a YAML file, which is what nfpm reads.
     config = tree.parent / "nfpm.yaml"
-    config.write_text(json.dumps(description, indent=2))
+    config.write_text(json.dumps(description, indent=2), encoding="utf-8")
     result = package.file(end)
     run(nfpm(), "package", "--config", config, "--packager", format_, "--target", result, stdout=subprocess.DEVNULL)
     return result

@@ -428,7 +428,7 @@ def git(root: Path, *args: str, stdin: str | None = None, ok=(0,)) -> str:
         cwd=root,
         input=stdin,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if proc.returncode not in ok:
@@ -468,7 +468,7 @@ def load_justfile(root: Path) -> Module:
             ["just", "--dump", "--dump-format", "json"],
             cwd=root,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
     except FileNotFoundError:
@@ -736,7 +736,7 @@ def main() -> int:
     top = subprocess.run(
         ["git", "-C", str(here), "rev-parse", "--show-toplevel"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if top.returncode != 0:

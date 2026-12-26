@@ -68,7 +68,7 @@ def listed(commands: list[str]) -> tuple[set[str], set[Path]] | None:
         words = shlex.split(f"cargo {rest}" if where else command)
         end = words.index("--") if "--" in words else len(words)
         words.insert(end, "--message-format=json")
-        run = subprocess.run(words, cwd=ROOT / where, capture_output=True, text=True, check=False)
+        run = subprocess.run(words, cwd=ROOT / where, capture_output=True, encoding="utf-8", check=False)
         if run.returncode != 0:
             return None
         for line in run.stdout.splitlines():
@@ -146,7 +146,7 @@ def units(profile: Path) -> Iterator[tuple[str, str, Path]]:
 
 def recall(profile: Path) -> dict[str, list[float]]:
     try:
-        memory = json.loads((profile / MEMORY).read_text())
+        memory = json.loads((profile / MEMORY).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     limit = time.time() - REMEMBERED_SECONDS
@@ -177,7 +177,7 @@ def own_packages(where: Path) -> dict[str, str]:
         ["cargo", "metadata", "--format-version=1", "--no-deps", "--offline"],
         cwd=where,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     return {
@@ -294,7 +294,7 @@ def prune(profile: Path, commands: list[str], dry_run: bool) -> str | None:
             else:
                 path.unlink(missing_ok=True)
         if commands and not dry_run:
-            (profile / MEMORY).write_text(json.dumps(memory))
+            (profile / MEMORY).write_text(json.dumps(memory), encoding="utf-8")
     except BlockingIOError:
         return "cargo is at work; nothing removed"
     finally:

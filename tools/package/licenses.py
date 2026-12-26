@@ -29,7 +29,7 @@ def write(package: Package, file: Path) -> None:
             continue
         directory = Path(crate["manifest_path"]).parent
         files = [path for path in sorted(directory.iterdir()) if path.name.lower().startswith(TEXTS) and path.is_file()]
-        text = "\n\n".join(path.read_text(errors="replace").strip() for path in files)
+        text = "\n\n".join(path.read_text(encoding="utf-8", errors="replace").strip() for path in files)
         text = text or f"No text in the package; its license is {crate['license']}."
         origin = crate["repository"] or f"https://crates.io/crates/{crate['name']}"
         by_text.setdefault(text, []).append(f"{crate['name']} {crate['version']} ({crate['license']}) {origin}")

@@ -86,7 +86,7 @@ def main() -> int:
     def collect(resources: Path, kind: str) -> None:
         shutil.copytree(parts, resources, symlinks=True, dirs_exist_ok=True)
         # crates/wave-app/src/package.rs reads it.
-        (resources / "package").write_text(f"{kind}\n")
+        (resources / "package").write_text(f"{kind}\n", encoding="utf-8")
 
     if package.system == "macos":
         app = macos.bundle(package, program, collect)

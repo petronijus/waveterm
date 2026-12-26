@@ -62,5 +62,5 @@ def write(version: str) -> None:
             "releaseDate": now,
         }
         # Every JSON file is a YAML file.
-        (OUT / name).write_text(json.dumps(feed, indent=2) + "\n")
+        (OUT / name).write_text(json.dumps(feed, indent=2) + "\n", encoding="utf-8")
         say(name)

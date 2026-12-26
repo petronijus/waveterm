@@ -77,7 +77,7 @@ def html(data: dict) -> dict:
 def main() -> None:
     with tempfile.TemporaryDirectory() as directory:
         command = ["npm", "pack", "--silent", "--pack-destination", directory, PACKAGE]
-        archive = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+        archive = subprocess.run(command, check=True, capture_output=True, encoding="utf-8").stdout.strip()
         with tarfile.open(Path(directory) / archive) as files:
             license = files.extractfile("package/LICENSE.md")
             assert license, "the package has no license"

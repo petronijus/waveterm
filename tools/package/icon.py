@@ -115,7 +115,7 @@ def ico(svg: str) -> bytes:
 
 
 def main() -> None:
-    svg = (ICON / "icon.svg").read_text()
+    svg = (ICON / "icon.svg").read_text(encoding="utf-8")
     (ICON / "icon.icns").write_bytes(icns(on_apples_grid(svg)))
     (ICON / "icon.ico").write_bytes(ico(svg))
     for size in LINUX:
