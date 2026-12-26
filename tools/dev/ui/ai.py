@@ -303,7 +303,8 @@ def files(kit: Kit, app: App, model: Model) -> None:
     (kit.home / "sky.png").write_bytes(picture(256))
     app.run_in_shell("wsh ai -n -m 'look at:' ~/sky.png ~/notes.txt ~/todo.txt; echo $? > ~/attached")
     wait_for("`wsh ai` to end", lambda: kit.written("attached") != "")
-    remove = f'role:button label:"Remove {kit.home / "todo.txt"}"'
+    # In single quotes, as a backslash of Windows is only itself there.
+    remove = f"role:button label:'Remove {kit.home / 'todo.txt'}'"
     wait_for_control(app, remove)
     # It shows when the pointer is on the file.
     corner = app.do(f"find {remove}")["elements"][0]["bounds"]

@@ -12,7 +12,7 @@ system, and the pre-push hook runs the fast lane on every push.
 |---|---|
 | macOS (Apple silicon) | builds, for Intel too; `just check`, `just test-backend` and `just test-ui` pass (2026-12-26) |
 | Linux | builds; clippy, the tests of both parts and `just test-ui` pass on Debian 12 (x86-64, a container) in a virtual X11 display (2026-12-26). Not covered there: a real desktop |
-| Windows | builds; the tests of the app and of the terminal, and the UI scenarios for panes, files and web pages pass on Windows 11 in a virtual machine without a graphics card (2026-12-26). Not covered there: the other scenarios, WSL |
+| Windows | builds; the unit tests of the app, the terminal and the backend, and the UI scenarios pass on Windows 11 in a virtual machine without a graphics card (2026-12-26). Not covered there: signals and other computers (the scenarios skip them), WSL |
 
 ## Toolchain
 
