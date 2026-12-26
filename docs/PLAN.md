@@ -29,7 +29,7 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 - [x] A browser pane beside them
 - [x] Builds on Linux, and passes the unit, terminal and UI checks there (X11, virtual display)
 - [ ] Judged by hand on the Linux desktop: Hyprland through XWayland, scaling, input methods
-- [ ] Later: builds and passes `just ci` on Windows
+- [x] Builds on Windows 11, and passes the unit, terminal and UI checks there. Not tried there: signals, other computers, WSL
 - [x] Measured against Wave on the same machine: memory with ten terminals, idle CPU, time to the first prompt
 - [ ] The same for the time from a key press to pixels
 - [x] Decision: go on (2026-12-22), and to feature parity with the fork of Wave
@@ -111,7 +111,7 @@ Wave needs 25 s more until its terminal has handled the output.
 
 - [x] Installers and updates: scripts for three systems, a signature on every update; proven on macOS (`docs/release.md`)
 - [x] The same proven on Linux: deb, AppImage and tar.gz on a clean Ubuntu 26.04, rpm on a clean Fedora 44, each with a terminal, `wsh` and a web page (arm64, virtual display). The pacman package is only built
-- [ ] Later: the same proven on Windows
+- [x] The same proven on Windows 11: the installer, and the app's own update to a signed next version
 - [x] The key for updates, and a first signed and notarized release: 0.1.0, 2026-12-24, macOS on Apple silicon
 
 ### 6. One product
@@ -122,12 +122,18 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] Crashes, hangs and slowness are recorded, seen in the app and sent as GitHub issues; proven on macOS
 - [x] The recorder alone proven on Linux: its tests with real crashes and hangs on Debian 13 (arm64)
 - [x] The recorder proven inside the app on Linux
-- [ ] The recorder proven on Windows
+- [x] The recorder proven on Windows: crashes, a full stack, panics and hangs, in its tests and in the app
+- [ ] On Windows the recorder does not see `abort`: Rust ends the program with `__fastfail`, which no handler inside of it sees. The guard can read the exit code (`0xC0000409`) and say at least that; a module for Windows Error Reporting would have the stack too
+- [ ] On Windows the recorder's groups compare paths by case, so a program found as `PING.EXE` is not `ping`. The names that Wave uses match
 - [x] Tested in daily use on the Mac, as `1.0.0-pj.35.N`, before anything is released
-- [ ] Secrets sealed by the Electron app can be read (its `safeStorage`: Keychain, DPAPI, Secret Service); until then they have to be entered again
-- [ ] 0.14.6-pj.35 updates itself to `1.0.0-pj.36`, and that to `1.0.1`: proven on a test release
-- [ ] On Windows the installer replaces the Electron app instead of standing beside it
-- [ ] `docs/parity/` read again: rows that compare two installed apps
+- [x] Secrets sealed by the Electron app can be read (its `safeStorage`: Keychain, DPAPI, Secret Service), proven with one that 0.14 stored on each system
+- [x] 0.14.6-pj.35 updates itself to `1.0.0-pj.36`: proven on macOS (Intel), Windows 11 and with the AppImage; deb, rpm and pacman packages install over it
+- [x] On Windows the installer replaces the Electron app instead of standing beside it
+- [x] `docs/parity/` read again: rows that compare two installed apps
+- [x] Released as `1.0.0-pj.36`, 2026-12-26, for macOS, Linux and Windows
+- [ ] `1.0.0-pj.36` updates itself to the first real `1.0.1` on all three systems. So far proven with a stand-in on Windows and debug builds on macOS and Linux; `1.0.0-pj.35.2` found the published `1.0.0-pj.36` on macOS
+- [ ] On a Mac without Metal, which only a virtual machine is, the app runs but no window opens, and only the log says why
+- [ ] Started in the few seconds in which the Windows installer still writes, the new app may not find `wavesrv` yet
 - [x] waveterm-next archived
 
 ## Ideas

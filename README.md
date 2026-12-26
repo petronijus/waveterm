@@ -21,7 +21,7 @@ From the [latest release](https://github.com/petronijus/waveterm/releases/latest
 
 | System | File | Updates itself |
 |---|---|---|
-| macOS 13 or later | `.dmg`, `arm64` for Apple silicon, `x64` for Intel | yes |
+| macOS 13 or later | `.dmg`, `arm64` for Apple silicon, `x64` for Intel. Needs Metal, which a virtual machine may not have | yes |
 | Windows 10 or later | `-setup.exe`, for one user, no administrator. It is not signed: Windows asks whether you trust it | yes |
 | Linux, any | `.AppImage`, or `.tar.gz` to unpack. Needs WebKitGTK 4.1 | yes |
 | Debian, Ubuntu; Fedora; Arch | `.deb`; `.rpm`; `.pkg.tar.zst` | no, it tells you that there is a new version |
