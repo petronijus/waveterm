@@ -136,6 +136,8 @@ func ReadDir(path string, maxEntries int) (*ReadDirResult, error) {
 	return result, nil
 }
 
+// ReadDirRecursive lists what is in a directory and below. The names are relative
+// to it, with forward slashes on every system.
 func ReadDirRecursive(path string, maxEntries int) (*ReadDirResult, error) {
 	expandedPath, err := wavebase.ExpandHomeDir(path)
 	if err != nil {
@@ -170,6 +172,7 @@ func ReadDirRecursive(path string, maxEntries int) (*ReadDirResult, error) {
 		}
 
 		relativePath, _ := filepath.Rel(expandedPath, fullPath)
+		relativePath = filepath.ToSlash(relativePath)
 
 		isSymlink := d.Type()&fs.ModeSymlink != 0
 

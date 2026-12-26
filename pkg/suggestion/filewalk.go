@@ -6,7 +6,9 @@ package suggestion
 import (
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -162,7 +164,8 @@ func listDirectory(ctx context.Context, widgetId string, dir string, maxFiles in
 			return nil, fmt.Errorf("%s is not a directory", dir)
 		}
 		entries, err := f.ReadDir(maxFiles)
-		if err != nil {
+		// An empty directory ends at once.
+		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, err
 		}
 		var results []DirEntryResult

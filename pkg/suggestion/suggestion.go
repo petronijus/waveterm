@@ -74,6 +74,8 @@ func resolveFileQuery(cwd string, query string) (string, string, string, error) 
 	if query == "" {
 		return cwd, "", "", nil
 	}
+	// Windows takes both slashes, and paths are shown with forward ones there too.
+	query = filepath.FromSlash(query)
 	// Expand home if needed.
 	tildeSlash := "~" + PathSepStr
 	if query == "~" || strings.HasPrefix(query, tildeSlash) {
