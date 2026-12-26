@@ -19,7 +19,7 @@ repository. States: **done**, **different** (with the reason), **missing** (with
 
 | Feature | Wave's file | State | Note |
 | --- | --- | --- | --- |
-| Local, Git Bash (Windows), WSL, remote hosts, projects, filter while typing, a new `user@host` | `frontend/app/modals/conntypeahead.tsx` | done | `connections/suggestions.rs`. WSL and Git Bash not tried yet: they need Windows |
+| Local, Git Bash (Windows), WSL, remote hosts, projects, filter while typing, a new `user@host` | `frontend/app/modals/conntypeahead.tsx` | done | `connections/suggestions.rs`. WSL is not tried yet |
 | Order and hiding from `connections.json` (`display:order`, `display:hidden`) | same | done | |
 | Reconnect, Disconnect | same | done | |
 | Edit Connections & Projects | same | done | |

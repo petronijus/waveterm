@@ -13,11 +13,12 @@ fast and costs nothing while idle. Dates are Europe/Prague.
 | 2026-12-22 | `portable-pty` for the PTY | ConPTY on Windows behind the same interface; Kanso-term's own PTY code is Unix only |
 | 2026-12-22 | The system's web view (`wry`) for browser panes | bundling Chromium is what this project leaves behind |
 | 2026-12-22 | Keep Wave's Go backend (`wavesrv`, `wsh`) and replace only Electron and React | about 96k lines that already do SSH, WSL, remote files, durable sessions and settings, behind some 150 RPC commands |
-| 2026-12-23 | Test on macOS; Windows waits | the Mac is where the app is used. Windows code stays, checked by `just check-windows` only, and there is no release for Windows until somebody has run it there |
+| 2026-12-23 | Test on macOS; Windows waits | the Mac is where the app is used. Windows code stays, checked by `just check-windows` only, and there is no release for Windows until somebody has run it there. Done on 2026-12-26 |
 | 2026-12-25 | One product: this app takes the place of the Electron one in petronijus/waveterm, is called Wave, and uses its data, settings and bundle identifier. The repository waveterm-next ends | nobody wants to maintain two. The Electron app stays under the tag `v0.14.6-pj.35` |
 | 2026-12-25 | From upstream only chosen fixes for the Go part, no more merges | the interface has nothing in common any more |
 | 2026-12-25 | Versions: `1.0.0-pj.36` once, then `1.0.1`, `1.1.0` and so on | an installed 0.14.6-pj.35 updates itself only to the channel `pj` |
 | 2026-12-25 | A recorder of our own, `crates/blackbox`, instead of a service such as Sentry; reports become issues through `gh` | it works for every project and language, costs nothing, and private data stays on the computer (`docs/debugging.md`) |
+| 2026-12-26 | On Windows a web view is made in a message of its own, outside of GPUI's work, and its pane is there before it | `wry` runs the window's messages while WebView2 starts. Inside of a click that was a crash, inside of a task everything stood still (`webhost/turns.rs`) |
 
 ## Phases
 
@@ -80,7 +81,8 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] The app's panes are blocks of `wavesrv`, and the next start brings them back: programs start again, their output stays
 - [x] Terminals on other computers: choosing a connection, its state, SSH's questions, WSL, durable sessions (see [parity](parity/connections.md))
 - [x] `wavesrv` ends by itself: say so and start it again
-- [ ] Later: WSL and Git Bash tried on a real Windows computer
+- [ ] Later: WSL tried on a real Windows computer
+- [ ] On Windows Git Bash tells its folder as `/c/Users/…` (`bash_bashrc.sh`, as in Wave 0.14): the header of its terminal shows that, and the server cannot open such a path. `cygpath -m` knows the other name
 - [x] In `wavesrv`: the question about a missing file of known hosts carries the address of the host instead of the name of the connection (`createMissingKnownHostsVerifier` in `pkg/remote/sshclient.go`), so Wave never shows it. This app does
 - [x] In `wavesrv`: a connection without wsh counts as degraded for a moment after each key, because its output is not activity for `connmonitor.go`
 - [x] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit

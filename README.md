@@ -10,14 +10,26 @@ does SSH, WSL, remote files, durable sessions and settings, stayed and is develo
 here too. The data and the settings are the same: 1.0 opens the windows and tabs of
 0.14.
 
-**Status:** 1.0 is being tested and is not released yet. All of Wave's interface is there;
-[`docs/parity/`](docs/parity/panes.md) compares it feature by feature. All checks pass
-on macOS, and passed on Linux in a virtual display before the two parts were joined.
-The Windows code is only checked by the compiler, it has not run yet: on Windows
-[0.14.6-pj.35](https://github.com/petronijus/waveterm/releases/tag/v0.14.6-pj.35) is
-the version to use. Decisions and what is left are in [`docs/PLAN.md`](docs/PLAN.md).
+**Status:** 1.0 is released for macOS, Linux and Windows. All of Wave's interface is there;
+[`docs/parity/`](docs/parity/panes.md) compares it feature by feature. It is used every day on
+macOS; on Linux it was tried in a virtual display, on Windows 11 in a virtual machine.
+Decisions and what is left are in [`docs/PLAN.md`](docs/PLAN.md).
 
-## Quickstart
+## Install
+
+From the [latest release](https://github.com/petronijus/waveterm/releases/latest):
+
+| System | File | Updates itself |
+|---|---|---|
+| macOS 13 or later | `.dmg`, `arm64` for Apple silicon, `x64` for Intel | yes |
+| Windows 10 or later | `-setup.exe`, for one user, no administrator. It is not signed: Windows asks whether you trust it | yes |
+| Linux, any | `.AppImage`, or `.tar.gz` to unpack. Needs WebKitGTK 4.1 | yes |
+| Debian, Ubuntu; Fedora; Arch | `.deb`; `.rpm`; `.pkg.tar.zst` | no, it tells you that there is a new version |
+
+Wave 0.14.6-pj.35 finds 1.0 by itself. From 1.0 on, only updates that carry our signature are
+installed.
+
+## Build
 
 On a machine with the toolchain ([`docs/development.md`](docs/development.md)):
 

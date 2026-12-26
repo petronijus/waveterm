@@ -12,7 +12,7 @@ system, and the pre-push hook runs the fast lane on every push.
 |---|---|
 | macOS (Apple silicon) | builds, for Intel too; `just check`, `just test-backend` and `just test-ui` pass (2026-12-26) |
 | Linux | builds; clippy, the tests of both parts and `just test-ui` pass on Debian 12 (x86-64, a container) in a virtual X11 display (2026-12-26). Not covered there: a real desktop |
-| Windows | `just check-windows` passes on a Mac (2026-12-23); not built or run there yet |
+| Windows | builds; the tests of the app and of the terminal, and the UI scenarios for panes, files and web pages pass on Windows 11 in a virtual machine without a graphics card (2026-12-26). Not covered there: the other scenarios, WSL |
 
 ## Toolchain
 
@@ -126,6 +126,13 @@ then says that another copy is running. To start with an empty window, quit the 
 whenever something of ours should cover it, and it is not in the pictures of
 the UI check.
 
+On Windows a pane is there before its web view. `wry` waits for WebView2 in a
+message loop of its own, in which GPUI goes on working, and that panics while
+somebody holds the app; inside of a task it would stand still instead. So views
+are made in a window message of their own (`webhost/turns.rs`), and
+`webhost/host.rs` keeps what is asked of a view until it is there. A debug build
+does the latter on macOS too, with `WAVETERM_LATE_PAGES=1`.
+
 The app's own pages (Excalidraw, Wave's virtual DOM) are written in
 JavaScript in `tools/web`. `just build-pages` bundles them into `assets/web`,
 together with the licenses of what is in them; the result is committed and ends
@@ -134,7 +141,8 @@ from the directory: a page that was built again is there after a restart.
 
 Two scenarios of the UI check belong to them: `web` (the browser pane against a
 small server of its own) and `webapps` (tips, drawings, virtual DOM, Tsunami,
-the builder).
+the builder). `web_late` and `webapps_late` are the same with the views made as
+on Windows.
 
 ## The RPC types
 
@@ -187,6 +195,7 @@ Personal overrides go into `lefthook-local.yml` (gitignored).
 | Cargo cannot choose a version of `gpui-pre-macros` | something depends on `gpui-wry`, the old name of `gpui-webview`; it pins an older GPUI |
 | `WebViewBuilder` "expected `wry::…`, found `wry::…`" | two versions of `wry`; ours must match the one `gpui-webview` uses |
 | A key does nothing in a terminal pane | GPUI Kit binds some keys for every window (Tab, Shift-Tab, Shift-F10, Ctrl-C on Linux and Windows). `key_bindings` in `crates/wave-app/src/main.rs` gives them back with `NoAction`; look for new ones in `gpui-base`'s `root.rs` after an update |
+| The first letter typed in Git Bash is missing, on Windows | Cygwin's: the first new size of its console eats the next key, in 12 of 30 shells that were asked without Wave. PowerShell and `cmd` lose nothing. `run_in_shell` in `tools/dev/ui/kit.py` types a space first |
 | A build crawls, and the disk works more than the processor | too little memory: one `rustc` for the app takes more than a gigabyte. `CARGO_BUILD_JOBS=2` and `GOMAXPROCS=3` in the environment |
 | The first build takes ten minutes and more | dependencies are optimised in debug builds too (`opt-level = 2`), so that the app is usable; it happens once |
 | `docs-check` names a path or recipe that is right in context | write the reference so it cannot be misread, or put `<!-- docs-check: ignore -->` on that line |
