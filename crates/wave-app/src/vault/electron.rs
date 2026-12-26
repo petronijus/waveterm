@@ -99,7 +99,7 @@ mod system {
 
 #[cfg(windows)]
 mod system {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use anyhow::{Context as _, Result, anyhow, bail};
     use base64::Engine as _;
@@ -115,21 +115,40 @@ mod system {
         if mark != b"v10" {
             bail!("nobody knows how they were sealed");
         }
+        let roots = ["APPDATA", "LOCALAPPDATA"].into_iter().filter_map(std::env::var_os).map(PathBuf::from);
+        open_with(states(roots), sealed)
+    }
+
+    /// Where the old app's settings can be. It is `%APPDATA%\Wave`; its source
+    /// speaks of the other place, so whoever has both gets the one that fits.
+    fn states(roots: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
+        let files =
+            roots.flat_map(|root| ["Wave", "waveterm/electron"].map(|name| root.join(name).join("Local State")));
+        files.filter(|file| file.is_file()).collect()
+    }
+
+    fn open_with(states: Vec<PathBuf>, sealed: &[u8]) -> Result<Vec<u8>> {
+        let mut failure = anyhow!("the settings of the old app, which have the key, are gone");
+        for state in states {
+            match key(&state).and_then(|key| open_text(&key, sealed)) {
+                Ok(text) => return Ok(text),
+                Err(error) => failure = error,
+            }
+        }
+        Err(failure)
+    }
+
+    fn open_text(key: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
         let wrong = || anyhow!("the key does not open them");
         let mut text = sealed.to_vec();
         let (nonce, text) = text.split_at_mut_checked(NONCE_LEN).ok_or_else(wrong)?;
         let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| wrong())?;
-        let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key()?).map_err(|_| wrong())?);
+        let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).map_err(|_| wrong())?);
         key.open_in_place(nonce, Aad::empty(), text).map(|text| text.to_vec()).map_err(|_| wrong())
     }
 
-    fn key() -> Result<Vec<u8>> {
-        let file = ["LOCALAPPDATA", "APPDATA"]
-            .into_iter()
-            .filter_map(|name| Some(PathBuf::from(std::env::var_os(name)?).join("waveterm/electron/Local State")))
-            .find(|file| file.is_file())
-            .context("the settings of the old app, which have the key, are gone")?;
-        let state: serde_json::Value = serde_json::from_slice(&std::fs::read(file)?)?;
+    fn key(state: &Path) -> Result<Vec<u8>> {
+        let state: serde_json::Value = serde_json::from_slice(&std::fs::read(state)?)?;
         let sealed = state["os_crypt"]["encrypted_key"].as_str().context("the old app had no key")?;
         let sealed = BASE64_STANDARD.decode(sealed)?;
         unseal(sealed.strip_prefix(MARK).context("the key of the old app is damaged")?)
@@ -149,6 +168,57 @@ mod system {
             let key = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
             LocalFree(Some(HLOCAL(output.pbData.cast())));
             Ok(key)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::fs;
+
+        use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+        use windows::Win32::Security::Cryptography::CryptProtectData;
+        use windows::core::PCWSTR;
+
+        use super::*;
+
+        const TEXT: &[u8] = "{\"TOKEN\":\"příklad\"}".as_bytes();
+
+        /// What the old app leaves behind: its settings, with the key as Windows seals it.
+        fn leave(root: &Path, name: &str, key: &[u8]) {
+            let input =
+                CRYPT_INTEGER_BLOB { cbData: u32::try_from(key.len()).unwrap(), pbData: key.as_ptr().cast_mut() };
+            let mut output = CRYPT_INTEGER_BLOB::default();
+            // SAFETY: as in `unseal`; the few bytes stay with the test.
+            let sealed = unsafe {
+                CryptProtectData(&raw const input, PCWSTR::null(), None, None, None, 0, &raw mut output).unwrap();
+                std::slice::from_raw_parts(output.pbData, output.cbData as usize)
+            };
+            let key = BASE64_STANDARD.encode([MARK, sealed].concat());
+            fs::create_dir_all(root.join(name)).unwrap();
+            let state = serde_json::json!({ "os_crypt": { "encrypted_key": key } });
+            fs::write(root.join(name).join("Local State"), state.to_string()).unwrap();
+        }
+
+        fn seal(key: &[u8]) -> Vec<u8> {
+            let nonce = [7; NONCE_LEN];
+            let mut text = TEXT.to_vec();
+            let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key).unwrap());
+            key.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut text).unwrap();
+            [&nonce[..], &text].concat()
+        }
+
+        #[test]
+        fn the_key_that_fits_is_taken_wherever_it_lies() {
+            let root = tempfile::tempdir().unwrap();
+            let open = || open_with(states([root.path().to_path_buf()].into_iter()), &seal(&[1; 32]));
+            assert!(open().unwrap_err().to_string().contains("are gone"));
+            leave(root.path(), "waveterm/electron", &[2; 32]);
+            assert!(open().unwrap_err().to_string().contains("does not open them"));
+            leave(root.path(), "Wave", &[1; 32]);
+            assert_eq!(open().unwrap(), TEXT);
+            leave(root.path(), "Wave", &[2; 32]);
+            leave(root.path(), "waveterm/electron", &[1; 32]);
+            assert_eq!(open().unwrap(), TEXT);
         }
     }
 }
