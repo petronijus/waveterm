@@ -57,11 +57,22 @@ mod system {
     use super::{APP, blocks};
 
     pub const ROUNDS: NonZeroU32 = NonZeroU32::new(1003).unwrap();
+    /// `errSecItemNotFound`
+    const NOT_FOUND: i32 = -25300;
 
     pub fn open(_: &[u8], sealed: &[u8]) -> Result<Vec<u8>> {
-        let password = get_generic_password(&format!("{APP} Safe Storage"), APP)
-            .context("the keychain has no key of the old app")?;
+        let password = password().context("the keychain does not give the key of the old app")?;
         blocks::open(&password, ROUNDS, sealed)
+    }
+
+    /// Electron adds a word to the account that Chromium would take. Before
+    /// version 22 it did not, and it moves such a key only when it needs it.
+    fn password() -> security_framework::base::Result<Vec<u8>> {
+        let service = format!("{APP} Safe Storage");
+        match get_generic_password(&service, &format!("{APP} Key")) {
+            Err(error) if error.code() == NOT_FOUND => get_generic_password(&service, APP),
+            found => found,
+        }
     }
 }
 
