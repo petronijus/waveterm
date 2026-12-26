@@ -66,6 +66,12 @@ winresource = { version = "0.1", default-features = false }
 lsp-types = "0.97"
 # Seals the secrets; the key is in the system's keychain.
 ring = "0.17.14"
+# Opens those that Wave 0.14 sealed: Chromium's way, and where it had its key.
+# The versions are those that GPUI and rustls build on.
+aes = "0.9"
+cbc = "0.2"
+oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
+security-framework = "3.7"
 # Colours of Wave's configuration, which are CSS.
 csscolorparser = { version = "0.9", default-features = false, features = ["std", "named-colors"] }
 

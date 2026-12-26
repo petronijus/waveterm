@@ -3,6 +3,8 @@
 //! open it. The key is random and in the keychain of the system: Keychain on
 //! macOS, the credential manager on Windows, the Secret Service on Linux.
 
+mod electron;
+
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow};
@@ -95,7 +97,12 @@ impl Vault {
 
     fn open_request(&self, data: &Value) -> Result<Value> {
         let CommandElectronDecryptData { cipher_text } = serde_json::from_value(data.clone())?;
-        let plain_text = String::from_utf8(self.open(BASE64_STANDARD.decode(cipher_text.trim())?)?)?;
+        let sealed = BASE64_STANDARD.decode(cipher_text.trim())?;
+        let opened = match self.open(sealed.clone()) {
+            Err(_) if electron::is_sealed(&sealed) => electron::open(&sealed),
+            opened => opened,
+        };
+        let plain_text = String::from_utf8(opened?)?;
         Ok(serde_json::to_value(CommandElectronDecryptRtnData { plain_text, storage_backend: storage() })?)
     }
 

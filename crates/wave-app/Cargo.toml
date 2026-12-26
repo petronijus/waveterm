@@ -81,6 +81,7 @@ objc2-core-graphics = { workspace = true, features = ["std", "CGImage"] }
 objc2-foundation = { workspace = true, features = ["default"] }
 objc2-user-notifications.workspace = true
 objc2-web-kit.workspace = true
+security-framework.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2-screen-capture-kit]
 workspace = true
@@ -95,10 +96,13 @@ features = [
 ]
 
 [target.'cfg(unix)'.dependencies]
+aes.workspace = true
+cbc.workspace = true
 signal-hook.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk.workspace = true
+oo7.workspace = true
 webkit2gtk.workspace = true
 x11rb.workspace = true
 
@@ -112,6 +116,7 @@ features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
+    "Win32_Security_Cryptography",
     "Win32_System_Console",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",

@@ -11202,11 +11202,13 @@ dependencies = [
 name = "wave-app"
 version = "1.0.0-pj.35.2"
 dependencies = [
+ "aes",
  "anyhow",
  "base64 0.23.1",
  "blackbox",
  "block2 0.6.2",
  "blocking",
+ "cbc",
  "csscolorparser",
  "csv",
  "dprint-plugin-typescript",
@@ -11235,6 +11237,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "objc2-user-notifications",
  "objc2-web-kit",
+ "oo7",
  "parking_lot",
  "percent-encoding",
  "pretty_yaml",
@@ -11247,6 +11250,7 @@ dependencies = [
  "ring",
  "rust-embed",
  "rustls",
+ "security-framework",
  "semver",
  "serde",
  "serde_json",
