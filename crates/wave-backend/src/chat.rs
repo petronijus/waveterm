@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -15,9 +15,9 @@ use serde_json::Value;
 
 use crate::client::{AUTH_HEADER, Client};
 use crate::generated::{UIMessage, UIMessagePart};
+use crate::stream::SharedStream;
 
 const PATH: &str = "/api/post-chat-message";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The server says something every second, also while a tool waits for the
 /// user's approval; when it does not, it is gone.
 const SILENCE_LIMIT: Duration = Duration::from_secs(30);
@@ -325,7 +325,7 @@ pub enum ChatEvent {
 
 enum Connection {
     Opening,
-    Open(TcpStream),
+    Open(SharedStream),
     Stopped,
 }
 
@@ -337,7 +337,7 @@ pub struct ChatStream(Arc<Mutex<Connection>>);
 impl Drop for ChatStream {
     fn drop(&mut self) {
         if let Connection::Open(socket) = std::mem::replace(&mut *self.0.lock(), Connection::Stopped) {
-            let _ = socket.shutdown(Shutdown::Both);
+            socket.hang_up();
         }
     }
 }
@@ -372,11 +372,10 @@ fn receive(
     mut handle: impl FnMut(Chunk),
 ) -> Result<(), String> {
     let lost = |error: io::Error| format!("The connection to Wave's backend is lost: {error}");
-    let mut socket = TcpStream::connect_timeout(&web, CONNECT_TIMEOUT).map_err(lost)?;
-    socket.set_read_timeout(Some(SILENCE_LIMIT)).map_err(lost)?;
+    let mut socket = SharedStream::connect(&web, SILENCE_LIMIT).map_err(lost)?;
     match &mut *connection.lock() {
         Connection::Stopped => return Ok(()),
-        state => *state = Connection::Open(socket.try_clone().map_err(lost)?),
+        state => *state = Connection::Open(socket.clone()),
     }
     // HTTP/1.0, as its answers are not cut into chunks. An own request instead
     // of the client's agent: that one cannot be stopped while it waits.

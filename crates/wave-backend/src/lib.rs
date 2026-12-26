@@ -14,6 +14,7 @@ mod node;
 mod place;
 mod server;
 mod store;
+mod stream;
 mod terminal;
 
 pub use chat::{

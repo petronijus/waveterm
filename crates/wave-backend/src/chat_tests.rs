@@ -4,7 +4,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 use std::time::Duration;
 
@@ -189,7 +189,9 @@ fn dropping_the_stream_hangs_up() {
     assert_eq!(events.recv_timeout(WAIT).unwrap(), ChatEvent::Chunk(Chunk::StartStep));
     drop(stream);
     assert_eq!(socket.read(&mut [0; 16]).unwrap(), 0);
-    assert!(events.recv_timeout(WAIT).is_err(), "nothing comes after that, not even the end");
+    drop(socket);
+    let after = events.recv_timeout(WAIT);
+    assert_eq!(after, Err(RecvTimeoutError::Disconnected), "nothing comes after that, not even the end");
 }
 
 #[test]

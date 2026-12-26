@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::marker::PhantomData;
-use std::net::{SocketAddr, TcpStream};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Weak};
@@ -27,10 +27,10 @@ use tungstenite::{Message, WebSocket};
 
 use crate::generated::{RpcMessage, SubscriptionRequest, WaveEvent, WaveFile};
 use crate::place::Place;
+use crate::stream::{CONNECT_TIMEOUT, SharedStream};
 
 pub(crate) const AUTH_HEADER: &str = "X-AuthKey";
 const CONTROL_ROUTE: &str = "$control";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// `wavesrv` sends a ping every 10 s; without one the connection is dead.
 const SILENCE_LIMIT: Duration = Duration::from_secs(30);
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -114,7 +114,7 @@ impl Subscribers {
     }
 }
 
-type Socket = WebSocket<TcpStream>;
+type Socket = WebSocket<SharedStream>;
 
 pub(crate) struct Shared {
     place: Arc<Place>,
@@ -160,7 +160,7 @@ impl Drop for CloseGuard {
     fn drop(&mut self) {
         self.0.closed.store(true, Ordering::Release);
         if let Some(socket) = self.0.writer.lock().take() {
-            let _ = socket.get_ref().shutdown(std::net::Shutdown::Both);
+            socket.get_ref().hang_up();
         }
         self.0.writer_ready.notify_all();
         // Wakes a reader that waits for another wavesrv.
@@ -598,9 +598,8 @@ impl Shared {
     fn open(&self) -> Result<Socket, ConnectError> {
         let failed = |error: &dyn std::fmt::Display| ConnectError(error.to_string());
         let websocket = self.place.addresses().websocket;
-        let stream = TcpStream::connect_timeout(&websocket, CONNECT_TIMEOUT).map_err(|error| failed(&error))?;
-        stream.set_nodelay(true).map_err(|error| failed(&error))?;
-        stream.set_read_timeout(Some(SILENCE_LIMIT)).map_err(|error| failed(&error))?;
+        let stream = SharedStream::connect(&websocket, SILENCE_LIMIT).map_err(|error| failed(&error))?;
+        stream.set_nodelay().map_err(|error| failed(&error))?;
         let mut request = format!("ws://{websocket}/ws?stableid={}", self.route)
             .into_client_request()
             .map_err(|error| failed(&error))?;
@@ -612,8 +611,7 @@ impl Shared {
 
         // Both ends share one TCP stream. Only this one writes: the reader
         // would answer websocket pings, but wavesrv sends its own kind.
-        let stream = reader.get_ref().try_clone().map_err(|error| failed(&error))?;
-        let mut writer = WebSocket::from_raw_socket(stream, Role::Client, Some(config));
+        let mut writer = WebSocket::from_raw_socket(reader.get_ref().clone(), Role::Client, Some(config));
         let subscribers = self.subscribers.lock();
         let mut routes: Vec<&str> = subscribers.commands.values().filter_map(|it| it.route.as_deref()).collect();
         routes.sort_unstable();
@@ -683,7 +681,7 @@ impl Shared {
             if let Err(error) = socket.send(Message::text(text)) {
                 tracing::debug!(%error, "message not sent");
                 // Wakes the reader, which connects again.
-                let _ = socket.get_ref().shutdown(std::net::Shutdown::Both);
+                socket.get_ref().hang_up();
                 *writer = None;
             }
         }

@@ -83,6 +83,8 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] `wavesrv` ends by itself: say so and start it again
 - [ ] Later: WSL tried on a real Windows computer
 - [ ] On Windows Git Bash tells its folder as `/c/Users/…` (`bash_bashrc.sh`, as in Wave 0.14): the header of its terminal shows that, and the server cannot open such a path. `cygpath -m` knows the other name
+- [ ] A client that is dropped while it connects to `wavesrv` again stays connected until the server's deadline of 15 s: `Shared::open` in `client.rs` has to ask `is_closed` before it puts the writer in place
+- [ ] The writer to `wavesrv` holds its lock while it sends, without a time limit. When the server stops reading, closing a client waits for it, on the UI thread too
 - [x] In `wavesrv`: the question about a missing file of known hosts carries the address of the host instead of the name of the connection (`createMissingKnownHostsVerifier` in `pkg/remote/sshclient.go`), so Wave never shows it. This app does
 - [x] In `wavesrv`: a connection without wsh counts as degraded for a moment after each key, because its output is not activity for `connmonitor.go`
 - [x] In `wavesrv`: long output arrives at about 5,000 lines a second. Each line is an event of its own, and the router sleeps 50 ms after every 256 or so (`processBacklog` in `pkg/wshutil/wshrouter.go`). Wave has the same limit
