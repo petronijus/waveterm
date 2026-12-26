@@ -33,7 +33,7 @@
     "window:confirmclose": true,
     "window:savelastwindow": true,
     "window:restoreallwindows": true,
-    "telemetry:enabled": true,
+    "telemetry:enabled": false,
     "notify:commanddone": true,
     "notify:commanddonethresholdms": 30000,
     "sync:enabled": false,

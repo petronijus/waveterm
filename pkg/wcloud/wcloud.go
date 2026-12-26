@@ -299,6 +299,10 @@ type PingInputType struct {
 }
 
 func SendDiagnosticPing(ctx context.Context, clientId string, usageTelemetry bool) error {
+	if !usageTelemetry {
+		// it names the installation, and the app says that nothing is sent
+		return nil
+	}
 	endpoint := GetPingEndpoint()
 	if endpoint == "" {
 		return nil

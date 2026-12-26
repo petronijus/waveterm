@@ -114,7 +114,7 @@ Wave: `onboarding/`. Here: `onboarding.rs`.
 | Feature | Wave's file | State here | Note |
 |---|---|---|---|
 | Welcome when nobody agreed yet; then Wave's starter layout | `onboarding.tsx` | done | the tab follows what `wavesrv` asks of its layout (`tab/live.rs`) |
-| Switch for telemetry, the page about switching it off | `onboarding.tsx` | different | it is off from the start, and the welcome says so |
+| Switch for telemetry, the page about switching it off | `onboarding.tsx` | different | it is off from the start, also for who comes from 0.14 without a choice of their own, and the welcome says so |
 | Request for a star on GitHub | `onboarding.tsx`, `onboarding-starask.tsx` | different | left out: it is about Wave's own repository, and counted by telemetry |
 | Tour of Wave AI, durable sessions, magnified blocks, files; Prev, Next, Skip | `onboarding-features.tsx` | done | |
 | Animated examples, "fire" button | `fakechat.tsx`, `onboarding-command.tsx`, `onboarding-layout*.tsx` | different | drawings that stand still; the button only counts for telemetry |

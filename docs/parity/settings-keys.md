@@ -156,7 +156,7 @@ files.
 
 | Key | Area | Note |
 |---|---|---|
-| `telemetry:enabled` | settings | `wavesrv` reads it itself. `wave-backend` writes `false` into a new configuration, and the interface sends nothing |
+| `telemetry:enabled` | settings | `wavesrv` reads it itself. Off unless somebody turns it on, where 0.14 had it on; then `wavesrv` sends no events, and no daily ping either. The interface sends nothing |
 
 ## Notifications
 
