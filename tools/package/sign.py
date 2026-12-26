@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Signs the packages in target/package for the updater, and checks them.
+"""Signs packages for the updater, and checks them.
 
-    tools/package/sign.py   (`just sign-packages`)
+    tools/package/sign.py [DIRECTORY]   (`just sign-packages`)
+
+The directory is target/package, or another one where the packages of all three
+systems came together.
 
 WAVETERM_UPDATE_SECRET_KEY names the file with the secret key of minisign;
 it asks for the key's password. The app accepts an update only with a signature
@@ -17,6 +20,7 @@ Python >= 3.9, standard library only.
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -29,6 +33,9 @@ ENDS = (".dmg", ".zip", ".deb", ".rpm", ".pkg.tar.zst", ".AppImage", ".tar.gz", 
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Signs packages for the updater, and checks them.")
+    parser.add_argument("directory", nargs="?", type=Path, default=OUT, help="where they are (target/package)")
+    directory = parser.parse_args().directory
     secret = os.environ.get(KEY)
     if not secret:
         raise Problem(f"{KEY} is not set: it names the file with the secret key that signs updates (docs/release.md)")
@@ -40,11 +47,11 @@ def main() -> None:
     minisign = os.environ.get("MINISIGN", "minisign")
     files = [
         path
-        for path in sorted(OUT.glob(f"{NAME}-{version()}-*"))
+        for path in sorted(directory.glob(f"{NAME}-{version()}-*"))
         if path.name.endswith(ENDS) and not path.name.endswith("-symbols.zip")
     ]
     if not files:
-        raise Problem(f"there is no package of version {version()} in {OUT}: run `just package` first")
+        raise Problem(f"there is no package of version {version()} in {directory}: run `just package` first")
     for file in files:
         # One signature each, as every one has a comment of its own.
         # minisign 2 would choose an ending by the kind of the key, and the app
@@ -60,7 +67,7 @@ def main() -> None:
             raise Problem(f"the signature of {file.name} says {comment!r}")
         say(signature.name)
     if electron.is_for(version()):
-        electron.write(version())
+        electron.write(version(), directory)
 
 
 if __name__ == "__main__":

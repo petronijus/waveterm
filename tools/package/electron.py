@@ -16,7 +16,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from common import NAME, OUT, say
+from common import NAME, say
 
 CHANNEL = "pj"
 # The file, and the ends of the packages in it; the first is for whoever asks for none.
@@ -44,11 +44,11 @@ def entry(file: Path) -> dict:
     return {"url": file.name, "sha512": base64.b64encode(digest.digest()).decode(), "size": file.stat().st_size}
 
 
-def write(version: str) -> None:
-    """One for each system that has all of its packages in target/package."""
+def write(version: str, directory: Path) -> None:
+    """One for each system that has all of its packages in the directory."""
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     for name, ends in FEEDS.items():
-        packages = [OUT / f"{NAME}-{version}{end}" for end in ends]
+        packages = [directory / f"{NAME}-{version}{end}" for end in ends]
         missing = [package.name for package in packages if not package.is_file()]
         if missing:
             say(f"no {name}: {', '.join(missing)} is not here")
@@ -62,5 +62,5 @@ def write(version: str) -> None:
             "releaseDate": now,
         }
         # Every JSON file is a YAML file.
-        (OUT / name).write_text(json.dumps(feed, indent=2) + "\n", encoding="utf-8")
+        (directory / name).write_text(json.dumps(feed, indent=2) + "\n", encoding="utf-8")
         say(name)

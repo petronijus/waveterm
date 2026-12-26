@@ -10,8 +10,8 @@ system, and the pre-push hook runs the fast lane on every push.
 
 | System | State |
 |---|---|
-| macOS (Apple silicon) | builds; the tests, `just test-backend` and `just test-ui` pass (2026-12-23) |
-| Linux | builds; the tests, `just test-backend` and `just test-ui` pass on Ubuntu 26.04 (arm64, a container) in a virtual X11 display (2026-12-23). Not covered there: SSH connections, a real desktop. The last run on x86-64 was before the views were merged |
+| macOS (Apple silicon) | builds, for Intel too; `just check`, `just test-backend` and `just test-ui` pass (2026-12-26) |
+| Linux | builds; clippy, the tests of both parts and `just test-ui` pass on Debian 12 (x86-64, a container) in a virtual X11 display (2026-12-26). Not covered there: a real desktop |
 | Windows | `just check-windows` passes on a Mac (2026-12-23); not built or run there yet |
 
 ## Toolchain
@@ -51,6 +51,11 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libxkbcommon-dev libxkbcommo
 Without a display the UI check runs in a virtual one:
 `xvfb-run -a -s "-screen 0 1600x1000x24" just test-ui`. It takes no screenshots
 on Linux, because GPUI cannot draw into an image there.
+
+In a container run it as a normal user with a `XDG_RUNTIME_DIR` and `openssh-client`. As
+`root` the step fails that checks a copy nobody may replace: `root` may write anywhere.
+`tools/package/linux/Dockerfile` describes the container for releases; it has
+all that a build needs.
 
 ### Windows
 
@@ -182,5 +187,6 @@ Personal overrides go into `lefthook-local.yml` (gitignored).
 | Cargo cannot choose a version of `gpui-pre-macros` | something depends on `gpui-wry`, the old name of `gpui-webview`; it pins an older GPUI |
 | `WebViewBuilder` "expected `wry::…`, found `wry::…`" | two versions of `wry`; ours must match the one `gpui-webview` uses |
 | A key does nothing in a terminal pane | GPUI Kit binds some keys for every window (Tab, Shift-Tab, Shift-F10, Ctrl-C on Linux and Windows). `key_bindings` in `crates/wave-app/src/main.rs` gives them back with `NoAction`; look for new ones in `gpui-base`'s `root.rs` after an update |
+| A build crawls, and the disk works more than the processor | too little memory: one `rustc` for the app takes more than a gigabyte. `CARGO_BUILD_JOBS=2` and `GOMAXPROCS=3` in the environment |
 | The first build takes ten minutes and more | dependencies are optimised in debug builds too (`opt-level = 2`), so that the app is usable; it happens once |
 | `docs-check` names a path or recipe that is right in context | write the reference so it cannot be misread, or put `<!-- docs-check: ignore -->` on that line |

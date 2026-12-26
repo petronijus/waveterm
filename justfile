@@ -99,8 +99,8 @@ package *options:
     tools/package/package.py {{ options }}
 
 # Sign them for the updater, with the key that WAVETERM_UPDATE_SECRET_KEY names
-sign-packages:
-    tools/package/sign.py
+sign-packages directory="target/package":
+    tools/package/sign.py {{ quote(directory) }}
 
 # Every size of the icon from assets/icon/icon.svg
 icon:

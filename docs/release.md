@@ -49,17 +49,18 @@ release signed with the old one in between.
    first, and stops when a `wsh` is missing or of another version. They land in
    `target/package/`. Compare their sizes with the last release: a file that was
    cut short looks like any other.
-4. **Signatures.** Bring all files into `target/package/` of one machine and run
-   `just sign-packages` with `WAVETERM_UPDATE_SECRET_KEY` naming the
-   secret key's file. It writes a `.minisig` beside each package and checks it
-   against `update.pub`. The signed comment is the file's name, so an old package
-   cannot be passed off as a new version: do not rename files after this.
+4. **Signatures.** Bring the files of all systems into one directory and run
+   `just sign-packages <directory>` with `WAVETERM_UPDATE_SECRET_KEY` naming the
+   secret key's file; without a directory it takes `target/package/`. It writes a
+   `.minisig` beside each package and checks it against `update.pub`. The signed
+   comment is the file's name, so an old package cannot be passed off as a new
+   version: do not rename files after this.
 5. **Publish**, once you mean it. The tag has to be `v` and the version, and the
    packages and their signatures have to be in the same release:
 
    ```sh
    gh release create v1.2.0 --repo petronijus/waveterm --title "Wave 1.2.0" --notes-file notes.md --draft
-   gh release upload v1.2.0 --repo petronijus/waveterm target/package/Wave-1.2.0-*
+   gh release upload v1.2.0 --repo petronijus/waveterm <directory>/Wave-1.2.0-*
    gh release edit v1.2.0 --repo petronijus/waveterm --draft=false
    ```
 
