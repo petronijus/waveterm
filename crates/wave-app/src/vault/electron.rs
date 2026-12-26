@@ -3,10 +3,6 @@
 //! a key that each system keeps in its own way. Only for reading: whatever is
 //! sealed again has the key of `vault.rs`.
 
-#[cfg(not(target_os = "macos"))]
-use anyhow::anyhow;
-#[cfg(windows)]
-use anyhow::bail;
 use anyhow::{Context as _, Result};
 
 /// The name of the old app, which its key is filed under.
@@ -73,7 +69,9 @@ mod system {
 mod system {
     use std::num::NonZeroU32;
 
-    use super::{APP, Context as _, Result, anyhow, blocks};
+    use anyhow::{Context as _, Result, anyhow};
+
+    use super::{APP, blocks};
 
     pub const ROUNDS: NonZeroU32 = NonZeroU32::MIN;
     /// What Chromium takes when the desktop has no place for a key.
@@ -103,13 +101,12 @@ mod system {
 mod system {
     use std::path::PathBuf;
 
+    use anyhow::{Context as _, Result, anyhow, bail};
     use base64::Engine as _;
     use base64::prelude::BASE64_STANDARD;
     use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
     use windows::Win32::Foundation::{HLOCAL, LocalFree};
     use windows::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CryptUnprotectData};
-
-    use super::{Context as _, Result, anyhow, bail};
 
     /// Says that Windows sealed the key for the user.
     const MARK: &[u8] = b"DPAPI";
