@@ -140,7 +140,7 @@ def pack(kit: Kit, version: str) -> tuple[Path, Path]:
     start, and the file of the release."""
     package = Package(version, SYSTEM, MACHINE, kit.home / "packages" / version, is_debug=True)
     package.out.mkdir(parents=True)
-    program = ROOT / "target" / "debug" / package.program
+    program = ROOT / "target" / "debug" / package.built
     server = Path(kit.wavesrv)
     own = {"macos": "darwin", "linux": "linux", "windows": "windows"}[SYSTEM]
 

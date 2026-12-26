@@ -79,7 +79,9 @@ still has 0.14 goes through `1.0.0-pj.36`, so that release has to stay.
 
 What the old updater does with a package, and what ours have for it:
 
-- **macOS**: it accepts a bundle with the same identifier, signed by the same team.
+- **macOS**: it accepts a bundle with the same identifier, signed by the same team. When the
+  program inside has another name than before, it calls the whole app after it, so there the
+  program is `Wave` and not `waveterm`.
 - **Windows**: it runs the installer with `--updated`, which then asks nothing, removes the old app
   with its own uninstaller and leaves data and settings alone.
 - **AppImage**: it starts the new file once with `APPIMAGE_EXIT_AFTER_INSTALL` and waits for

@@ -62,8 +62,17 @@ class Package:
         return TARGETS[self.system, self.arch]
 
     @property
-    def program(self) -> str:
+    def built(self) -> str:
+        """The program as cargo leaves it."""
         return f"{PROGRAM}.exe" if self.system == "windows" else PROGRAM
+
+    @property
+    def program(self) -> str:
+        """The program in the package."""
+        # On macOS it is called as in Wave 0.14. The updater of that one names the
+        # app after its program when an update brings another one, and Wave.app
+        # would become waveterm.app, which no icon in the Dock finds.
+        return NAME if self.system == "macos" else self.built
 
     def file(self, end: str) -> Path:
         """A result. The app looks for updates under the same names, see

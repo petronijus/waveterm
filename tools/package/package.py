@@ -47,7 +47,7 @@ def build(package: Package, debug: bool) -> Path:
     built = os.environ.get("SOURCE_DATE_EPOCH") or answer("git", "log", "-1", "--format=%ct", cwd=ROOT)
     environment = os.environ | {"WAVETERM_BUILT": built}
     run("cargo", "build", "--locked", "--package", "wave-app", *options, cwd=ROOT, env=environment)
-    return directory / ("debug" if debug else "release") / package.program
+    return directory / ("debug" if debug else "release") / package.built
 
 
 def check(package: Package, program: Path) -> None:
