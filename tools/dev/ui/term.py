@@ -99,11 +99,17 @@ def keys(kit: Kit, app: App) -> None:
 
 def links(kit: Kit, app: App) -> None:
     app.run_in_shell(f"printf '\\033[2J\\033[H'; echo http://localhost:{kit.port}/linked")
-    app.do("wait 300")
     x, y = position(app, 12, 0)
-    app.do(f"move {x} {y}")
-    app.do("wait 800")
-    assert there(app, 'role:tooltip label:"Cmd-click to open link"') or MAIN_KEY != "cmd"
+
+    def is_told() -> bool:
+        # The address has to be on the screen before the pointer comes to it.
+        app.do(f"move {x} {y + 90}")
+        app.do("wait 200")
+        app.do(f"move {x} {y}")
+        app.do("wait 800")
+        return there(app, f'role:tooltip label:"{OPEN_KEY.capitalize()}-click to open link"')
+
+    wait_for("the tip of the link", is_told)
     app.shot("term-link")
     app.do(f"click {x} {y} mods={OPEN_KEY}")
     wait_for("the link's page", lambda: "/linked" in kit.pages)
