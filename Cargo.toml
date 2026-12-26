@@ -98,7 +98,8 @@ objc2-user-notifications = "0.3"
 # finds the mistakes in style sheets; its version is malva's.
 tree-sitter = "0.27.3"
 tree-sitter-less = "1.0"
-tree-sitter-scss = "1.0"
+# 1.0.0 with what Microsoft's compiler needs, which has no release.
+tree-sitter-scss = { git = "https://github.com/tree-sitter-grammars/tree-sitter-scss", rev = "d7154f38270e84ed90ab269a14168a1386af525b" }
 dprint-plugin-typescript = "0.104.2"
 malva = "0.16.2"
 markup_fmt = "0.28"
