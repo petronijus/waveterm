@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import shutil
@@ -68,8 +69,18 @@ def keys(kit: Kit, app: App) -> None:
     for command in ["type a", "key shift-enter", "type b", "key alt-left", "key enter", "key ctrl-d"]:
         app.do(command)
     wait_for("the keys", lambda: kit.written("keys").startswith("a\nb^["))
-    app.run_in_shell("AtoRun > ~/alias")
-    wait_for("an alias to be expanded", lambda: kit.written("alias") == "expanded")
+    pauses = itertools.chain([100, 300, 1000], itertools.repeat(3000))
+
+    def is_expanded() -> bool:
+        # The word has to be on the screen before the space comes, and a shell
+        # on a busy computer takes its time to show it.
+        app.do("type AtoRun")
+        app.do(f"wait {next(pauses)}")
+        app.run_in_shell('" > ~/alias"')
+        app.do("wait 300")
+        return kit.written("alias") == "expanded"
+
+    wait_for("an alias to be expanded", is_expanded)
     kit.step("Shift-Enter is a new line, and aliases expand")
 
     app.do(f"key {MAIN_KEY}-shift-d")
