@@ -209,7 +209,7 @@ impl Browser {
                     cx.defer_in(window, move |_, window, cx| window.focus(&focus, cx));
                 }
             }
-            PageEvent::Message(_) => {}
+            PageEvent::HasFocus(_) | PageEvent::Message(_) => {}
         }
     }
 

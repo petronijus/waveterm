@@ -5,22 +5,26 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use futures::channel::oneshot;
 use gpui_kit::Modifiers;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, FocusChangedEventHandler, HistoryChangedEventHandler,
-    IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    ProcessFailedEventHandler, SourceChangedEventHandler, take_pwstr,
+    AcceleratorKeyPressedEventHandler, ContentLoadingEventHandler, FocusChangedEventHandler,
+    HistoryChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, NavigationCompletedEventHandler,
+    NavigationStartingEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler, take_pwstr,
 };
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetFocus, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, SetFocus, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU,
+    VK_RWIN, VK_SHIFT,
 };
+use windows::Win32::UI::WindowsAndMessaging::{GetParent, PostQuitMessage};
 use windows::core::{BOOL, Interface as _, PWSTR};
 use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows as _, WebViewExtWindows as _};
 
 use super::chords::{Chords, Pressed};
 use super::downloads::Downloads;
-use super::{Failure, Progress, Signal, Signals, Store};
+use super::{Failure, Progress, Signal, Signals, Store, turns};
 
 thread_local! {
     /// One browser process for all pages: the stores are its profiles.
@@ -43,6 +47,43 @@ pub fn with_store<T>(store: Store, build: impl FnOnce(WebViewBuilder) -> T) -> T
     });
     CONTEXT.set(Some(context));
     built
+}
+
+/// As [`with_store`], but later and with the app going on meanwhile. Nothing is
+/// made any more when nobody waits for it.
+pub fn make(
+    store: Store,
+    build: impl FnOnce(WebViewBuilder) -> wry::Result<wry::WebView> + 'static,
+) -> oneshot::Receiver<wry::Result<wry::WebView>> {
+    let (sender, built) = oneshot::channel();
+    turns::run(move || {
+        if sender.is_canceled() {
+            return;
+        }
+        let built = with_store(store, build);
+        if let Err(wry::Error::WebView2Error(webview2_com::Error::TaskCanceled)) = built {
+            // The app was to end, and only the loop in there heard of it.
+            // SAFETY: a plain call.
+            unsafe { PostQuitMessage(0) };
+        }
+        // When the pane was closed meanwhile, the view ends here.
+        let _ = sender.send(built);
+    });
+    built
+}
+
+/// A page that is hidden gives the keyboard to the window, whoever has it.
+pub fn keep_keyboard(act: impl FnOnce()) {
+    // SAFETY: plain calls; the handle was this thread's a moment ago, and with
+    // that of a window that is gone the second one fails.
+    let before = unsafe { GetFocus() };
+    act();
+    // SAFETY: as above.
+    unsafe {
+        if !before.is_invalid() && GetFocus() != before {
+            super::report(SetFocus(Some(before)).map(drop));
+        }
+    }
 }
 
 fn directory() -> PathBuf {
@@ -85,6 +126,17 @@ pub fn set_muted(view: &wry::WebView, is_muted: bool) {
     super::report(view.webview().cast::<ICoreWebView2_8>().and_then(|page| unsafe { page.SetIsMuted(is_muted) }));
 }
 
+/// False when the window itself has the keyboard. The browser, another process,
+/// tells that it got it, and that may arrive after somebody went on.
+pub fn may_have_keyboard(view: &wry::WebView) -> bool {
+    let mut container = HWND::default();
+    // SAFETY: plain calls on the thread of the view and its window.
+    unsafe {
+        super::report(view.controller().ParentWindow(&mut container));
+        GetParent(container).map_or(true, |window| GetFocus() != window)
+    }
+}
+
 /// `gpui-webview` does it on the other systems only.
 pub fn release_keyboard(view: &wry::WebView) {
     super::report(view.focus_parent());
@@ -104,12 +156,23 @@ impl Hooks {
     }
 }
 
+/// What went wrong with a page, which no single event tells.
+#[derive(Default)]
+struct Trouble {
+    /// The navigation that brought the browser's own page about an error.
+    page: Option<u64>,
+    told: Option<Failure>,
+    /// The browser tries again by itself: after a second, after five and so on.
+    is_retry: bool,
+}
+
 /// # Safety
 /// On the thread of the web view.
 unsafe fn attach(view: &wry::WebView, signals: &Signals, chords: &Rc<Chords>) -> windows::core::Result<()> {
     let (page, controller) = (view.webview(), view.controller());
     let token = &mut 0i64;
     let is_loading = Rc::new(Cell::new(false));
+    let trouble = Rc::new(RefCell::new(Trouble::default()));
     let progress = {
         let (signals, is_loading) = (signals.clone(), Rc::clone(&is_loading));
         Rc::new(move |page: &ICoreWebView2, url: Option<String>| -> windows::core::Result<()> {
@@ -132,7 +195,8 @@ unsafe fn attach(view: &wry::WebView, signals: &Signals, chords: &Rc<Chords>) ->
     unsafe {
         page.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new({
-                let (progress, is_loading) = (Rc::clone(&progress), Rc::clone(&is_loading));
+                let (progress, is_loading, trouble) =
+                    (Rc::clone(&progress), Rc::clone(&is_loading), Rc::clone(&trouble));
                 move |page, args| {
                     let (Some(page), Some(args)) = (page, args) else { return Ok(()) };
                     let (mut url, mut is_cancelled) = (PWSTR::null(), BOOL::default());
@@ -142,27 +206,65 @@ unsafe fn attach(view: &wry::WebView, signals: &Signals, chords: &Rc<Chords>) ->
                     if is_cancelled.as_bool() {
                         return Ok(());
                     }
+                    let is_retry = trouble.borrow().told.is_some() && is_by_itself(&args)?;
+                    if is_retry {
+                        // What was told stays until there is a page.
+                        trouble.borrow_mut().is_retry = true;
+                        return Ok(());
+                    }
+                    trouble.take();
                     is_loading.set(true);
                     progress(&page, Some(url))
                 }
             })),
             token,
         )?;
+        // After `wry`'s own, which tells that a document is here.
+        page.add_ContentLoading(
+            &ContentLoadingEventHandler::create(Box::new({
+                let (signals, trouble) = (signals.clone(), Rc::clone(&trouble));
+                move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let (mut is_error, mut id) = (BOOL::default(), 0);
+                    args.IsErrorPage(&mut is_error)?;
+                    args.NavigationId(&mut id)?;
+                    if !is_error.as_bool() {
+                        trouble.take();
+                        return Ok(());
+                    }
+                    let mut trouble = trouble.borrow_mut();
+                    trouble.page = Some(id);
+                    if let (true, Some(failure)) = (trouble.is_retry, &trouble.told) {
+                        let _ = signals.unbounded_send(Signal::Failed(failure.clone()));
+                    }
+                    Ok(())
+                }
+            })),
+            token,
+        )?;
         page.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new({
-                let (progress, signals) = (Rc::clone(&progress), signals.clone());
+                let (progress, signals, trouble) = (Rc::clone(&progress), signals.clone(), Rc::clone(&trouble));
                 move |page, args| {
                     let (Some(page), Some(args)) = (page, args) else { return Ok(()) };
                     is_loading.set(false);
                     let (mut is_success, mut status) = (BOOL::default(), COREWEBVIEW2_WEB_ERROR_STATUS::default());
+                    let mut id = 0;
                     args.IsSuccess(&mut is_success)?;
                     args.WebErrorStatus(&mut status)?;
+                    args.NavigationId(&mut id)?;
+                    let has_error_page = trouble.borrow().page == Some(id);
+                    if !is_success.as_bool() {
+                        tracing::debug!(id, status = status.0, has_error_page, "a page did not end well");
+                    }
                     // An answer such as 404 is a page as well.
-                    let reason = (!is_success.as_bool()).then(|| reason(status)).flatten();
-                    if let Some(reason) = reason {
+                    let is_failure = !is_success.as_bool() && !is_answered(&args);
+                    if let Some(reason) = is_failure.then(|| reason(status, has_error_page)).flatten() {
                         let failure = Failure { url: address(&page)?, reason: reason.into() };
+                        trouble.borrow_mut().told = Some(failure.clone());
                         let _ = signals.unbounded_send(Signal::Failed(failure));
                     }
+                    trouble.borrow_mut().is_retry = false;
                     progress(&page, None)
                 }
             })),
@@ -241,10 +343,35 @@ fn address(page: &ICoreWebView2) -> windows::core::Result<String> {
 
 /// None when there is nothing to tell: the person stopped it, or it became a
 /// download.
-fn reason(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> Option<&'static str> {
+/// Whether the browser loads the page again without being asked to.
+fn is_by_itself(args: &ICoreWebView2NavigationStartingEventArgs) -> windows::core::Result<bool> {
+    let (mut kind, mut is_asked) = (COREWEBVIEW2_NAVIGATION_KIND::default(), BOOL::default());
+    // SAFETY: plain calls inside of the event.
+    unsafe {
+        args.IsUserInitiated(&mut is_asked)?;
+        // An older WebView2 does not tell.
+        if let Ok(args) = args.cast::<ICoreWebView2NavigationStartingEventArgs3>() {
+            args.NavigationKind(&mut kind)?;
+        }
+    }
+    Ok(kind == COREWEBVIEW2_NAVIGATION_KIND_RELOAD && !is_asked.as_bool())
+}
+
+/// Whether there was an answer, be it one about an error.
+fn is_answered(args: &ICoreWebView2NavigationCompletedEventArgs) -> bool {
+    let mut status = 0;
+    // SAFETY: a plain call inside of the event.
+    let told = args
+        .cast::<ICoreWebView2NavigationCompletedEventArgs2>()
+        .and_then(|args| unsafe { args.HttpStatusCode(&mut status) });
+    told.is_ok() && status != 0
+}
+
+/// WebView2 says "aborted" of a page that another took the place of, but also
+/// when nobody listens at the address. Only then it has a page about it.
+fn reason(status: COREWEBVIEW2_WEB_ERROR_STATUS, has_error_page: bool) -> Option<&'static str> {
     Some(match status {
-        COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED | COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN => return None,
-        COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED => return None,
+        COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED if has_error_page => "could not connect to the server",
         COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED => "the server could not be found",
         COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT | COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE => {
             "could not connect to the server"
@@ -258,7 +385,7 @@ fn reason(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> Option<&'static str> {
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID
         | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS => "its certificate is not trusted",
-        // The server answered, with an error and a page about it.
+        _ if has_error_page => "the page could not be loaded",
         _ => return None,
     })
 }

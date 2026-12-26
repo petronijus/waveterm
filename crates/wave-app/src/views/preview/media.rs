@@ -14,14 +14,15 @@ use futures::StreamExt as _;
 use futures::channel::mpsc::unbounded;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use gpui_webview::WebView;
 use wave_backend::Client;
 use wave_backend::rpc::FileInfo;
 use wry::NewWindowResponse;
 
 use super::kind::Kind;
 use crate::files::clean_mime_type;
-use crate::webhost::{FirstClicks, with_own_store};
+use crate::theme::Colors;
+use crate::webhost::host::Host;
+use crate::webhost::{FirstClicks, Store};
 
 /// The keyboard went into the page.
 pub struct Focused;
@@ -46,11 +47,12 @@ const MAX_HEAD: usize = 16 * 1024;
 const PATIENCE: Duration = Duration::from_secs(30);
 
 pub struct MediaView {
-    page: Entity<WebView>,
+    host: Entity<Host>,
     is_playing: bool,
+    first_clicks: Option<FirstClicks>,
     _share: Share,
-    _first_clicks: FirstClicks,
     _events: Task<()>,
+    _host: Subscription,
 }
 
 impl EventEmitter<Focused> for MediaView {}
@@ -73,14 +75,14 @@ impl MediaView {
         })?;
         let (sender, mut events) = unbounded();
         let allowed = share.url();
-        let page = with_own_store(|builder| {
+        let host = Host::open(Store::Own, window, cx, move |builder| {
             let builder = builder
-                .with_url(share.url())
+                .with_url(&allowed)
                 .with_focused(false)
                 .with_accept_first_mouse(true)
                 .with_initialization_script(FOCUS_SCRIPT)
                 .with_initialization_script(SOUND_SCRIPT);
-            let builder = FirstClicks::script(builder)
+            FirstClicks::script(builder)
                 .with_navigation_handler(move |url| url.starts_with(&allowed))
                 .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
                 .with_download_started_handler(|_, _| false)
@@ -92,10 +94,8 @@ impl MediaView {
                         _ => return,
                     };
                     let _ = sender.unbounded_send(told);
-                });
-            WebView::build(builder, window, cx)
+                })
         })?;
-        let first_clicks = FirstClicks::watch(page.raw());
         Ok(cx.new(|cx: &mut Context<Self>| {
             let events = cx.spawn(async move |this, cx| {
                 while let Some(told) = events.next().await {
@@ -108,14 +108,26 @@ impl MediaView {
                     }
                 }
             });
-            Self {
-                page: cx.new(|_| page),
+            let mut this = Self {
                 is_playing: false,
+                first_clicks: None,
                 _share: share,
-                _first_clicks: first_clicks,
                 _events: events,
-            }
+                _host: cx.observe(&host, |this, _, cx| {
+                    this.watch(cx);
+                    cx.notify();
+                }),
+                host,
+            };
+            this.watch(cx);
+            this
         }))
+    }
+
+    fn watch(&mut self, cx: &App) {
+        if let (Some(view), None) = (self.host.read(cx).view(), &self.first_clicks) {
+            self.first_clicks = Some(FirstClicks::watch(view.read(cx).raw()));
+        }
     }
 
     pub fn is_playing(&self) -> bool {
@@ -123,19 +135,31 @@ impl MediaView {
     }
 
     pub fn set_visible(&self, visible: bool, cx: &mut Context<Self>) {
-        self.page.update(cx, |page, _| if visible { page.show() } else { page.hide() });
+        self.host.read(cx).with(cx, move |view| {
+            if let Err(error) = view.set_visible(visible) {
+                tracing::warn!(%error, "the web view refused");
+            }
+        });
     }
 
     pub fn release_keyboard(&self, cx: &App) {
-        if let Err(error) = self.page.read(cx).raw().focus_parent() {
-            tracing::warn!(%error, "the web view kept the keyboard");
-        }
+        self.host.read(cx).with(cx, |view| {
+            if let Err(error) = view.raw().focus_parent() {
+                tracing::warn!(%error, "the web view kept the keyboard");
+            }
+        });
     }
 }
 
 impl Render for MediaView {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.page.clone())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let host = self.host.read(cx);
+        let problem = host.problem().map(|reason| {
+            let reason =
+                div().p_4().text_sm().text_center().text_color(Colors::get(cx).secondary_text).child(reason.clone());
+            div().size_full().flex().items_center().justify_center().child(reason)
+        });
+        div().size_full().children(host.view().cloned()).children(problem)
     }
 }
 

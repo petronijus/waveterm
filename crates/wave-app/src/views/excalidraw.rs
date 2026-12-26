@@ -83,7 +83,7 @@ impl Excalidraw {
                 PageEvent::Message(message) => this.on_message(message, cx),
                 PageEvent::NewWindow(url) | PageEvent::Leaves(url) => cx.open_url(url),
                 PageEvent::Focused => cx.emit(PaneEvent::Focused),
-                PageEvent::Changed | PageEvent::Arrived(_) => {}
+                PageEvent::Changed | PageEvent::Arrived(_) | PageEvent::HasFocus(_) => {}
             }),
             cx.observe(&context.meta, |this, _, cx| {
                 let file = this.file_now(cx);

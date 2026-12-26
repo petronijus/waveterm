@@ -7,11 +7,14 @@
 
 mod chords;
 mod downloads;
+pub mod host;
 #[cfg_attr(target_os = "macos", path = "webhost/macos.rs")]
 #[cfg_attr(target_os = "windows", path = "webhost/windows.rs")]
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), path = "webhost/linux.rs")]
 mod native;
 pub mod pages;
+#[cfg(target_os = "windows")]
+mod turns;
 
 use std::rc::Rc;
 
@@ -32,6 +35,7 @@ use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebViewBui
 
 use self::chords::Chords;
 use self::downloads::Downloads;
+use self::host::{Host, HostEvent};
 use self::pages::{OwnPage, Resources};
 use crate::keys::{self, HostKey};
 use crate::pane::{PaneEvent, Placement};
@@ -129,8 +133,10 @@ pub enum PageEvent {
     NewWindow(SharedString),
     /// See [`Site::Only`].
     Leaves(SharedString),
-    /// The page has the keyboard.
+    /// The page took the keyboard.
     Focused,
+    /// Whether the focus is in the page now.
+    HasFocus(bool),
     /// From one of the app's own pages.
     Message(Value),
 }
@@ -140,7 +146,7 @@ pub enum PageEvent {
 pub struct Found(pub u32, pub u32);
 
 pub struct Page {
-    view: Entity<WebView>,
+    host: Entity<Host>,
     chords: Rc<Chords>,
     progress: Progress,
     /// What was to be loaded last from here.
@@ -154,19 +160,18 @@ pub struct Page {
     is_own: bool,
     /// Messages for one of the app's own pages that does not listen yet.
     waiting: Option<Vec<Value>>,
-    _hooks: native::Hooks,
-    _first_clicks: Option<FirstClicks>,
-    _signals: Task<()>,
+    /// What the view is watched with, once it is there.
+    watch: Option<Watch>,
+    signals: Signals,
+    downloads: Downloads,
+    _received: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
-/// A page's view, and what it is watched with.
-struct Native {
-    view: Entity<WebView>,
-    hooks: native::Hooks,
-    first_clicks: Option<FirstClicks>,
-    chords: Rc<Chords>,
-    signals: UnboundedReceiver<Signal>,
+struct Watch {
+    _hooks: native::Hooks,
+    _first_clicks: Option<FirstClicks>,
+    _focus: [Option<Subscription>; 3],
 }
 
 impl EventEmitter<PageEvent> for Page {}
@@ -214,7 +219,7 @@ impl FirstClicks {
 
 impl Focusable for Page {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.view.focus_handle(cx)
+        self.host.focus_handle(cx)
     }
 }
 
@@ -225,56 +230,57 @@ impl Page {
         let url = Url::parse(&url).map_or_else(|_| BLANK.to_string(), Into::into);
         let is_own = matches!(site, Site::Own(..));
         let (signals, received) = unbounded();
-        let chords = Rc::new(Chords::default());
         let downloads = Downloads::of(cx);
-        let view = native::with_store(store, |builder| {
-            let builder = builder
-                .with_url(&url)
-                .with_focused(false)
-                .with_accept_first_mouse(true)
-                .with_back_forward_navigation_gestures(!is_own)
-                .with_clipboard(true)
-                .with_devtools(true);
-            let builder = match user_agent {
-                Some(user_agent) => builder.with_user_agent(user_agent),
-                None => builder,
-            };
-            let builder = if is_own { FirstClicks::script(builder) } else { builder };
-            let builder = listen(builder, &signals);
-            let builder = downloads.attach(builder);
-            WebView::build(restrict(builder, site, &signals), window, cx)
+        let host = Host::open(store, window, cx, {
+            let (url, signals, downloads) = (url.clone(), signals.clone(), downloads.clone());
+            move |builder| {
+                let builder = builder
+                    .with_url(&url)
+                    .with_focused(false)
+                    .with_accept_first_mouse(true)
+                    .with_back_forward_navigation_gestures(!is_own)
+                    .with_clipboard(true)
+                    .with_devtools(true);
+                let builder = match user_agent {
+                    Some(user_agent) => builder.with_user_agent(user_agent),
+                    None => builder,
+                };
+                let builder = if is_own { FirstClicks::script(builder) } else { builder };
+                restrict(downloads.attach(listen(builder, &signals)), site, &signals)
+            }
         })?;
-        // Until the first frame places and shows it. In a window that nobody
-        // sees, WebKit keeps the size it has now, and pages ask for it.
-        report(view.raw().set_visible(false));
-        report(view.set_bounds(everything(window)));
-        let hooks = native::Hooks::attach(view.raw(), &signals, &chords, downloads);
-        let first_clicks = is_own.then(|| FirstClicks::watch(view.raw()));
-        let view = cx.new(|_| view);
-        let native = Native { view, hooks, first_clicks, chords, signals: received };
-        Ok(cx.new(|cx| Self::new(native, &url, is_own, window, cx)))
+        Ok(cx.new(|cx| {
+            let mut page = Self::new(host, &url, is_own, (signals, received), downloads, window, cx);
+            page.watch(window, cx);
+            page
+        }))
     }
 
-    fn new(native: Native, url: &str, is_own: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let Native { view, hooks, first_clicks, chords, mut signals } = native;
-        let signals = cx.spawn_in(window, async move |this, cx| {
-            while let Some(signal) = signals.next().await {
+    fn new(
+        host: Entity<Host>,
+        url: &str,
+        is_own: bool,
+        (signals, mut received): (Signals, UnboundedReceiver<Signal>),
+        downloads: Downloads,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let receiving = cx.spawn_in(window, async move |this, cx| {
+            while let Some(signal) = received.next().await {
                 if this.update_in(cx, |this, window, cx| this.on_signal(signal, window, cx)).is_err() {
                     return;
                 }
             }
         });
-        let focus = view.focus_handle(cx);
         let subscriptions = vec![
-            // A click moves GPUI's focus here, and so do the app's shortcuts;
-            // the keyboard follows only the click by itself.
-            cx.on_focus_in(&focus, window, |this, window, cx| {
-                this.chords.update(window, cx);
-                if let Err(error) = this.view.read(cx).focus() {
-                    tracing::warn!(%error, "the page did not take the keyboard");
+            cx.subscribe_in(&host, window, |this, _, event, window, cx| {
+                match event {
+                    HostEvent::Here => this.watch(window, cx),
+                    HostEvent::Failed(reason) => this.lack(reason),
                 }
+                cx.emit(PageEvent::Changed);
+                cx.notify();
             }),
-            cx.on_focus_out(&focus, window, |this, _, _, cx| native::release_keyboard(this.view.read(cx).raw())),
             cx.subscribe_in(&AppState::entity(cx), window, |this, _, event, window, cx| {
                 // Shortcuts may be others, after everybody heard of it.
                 if matches!(event, AppEvent::Config) && this.focus_handle(cx).contains_focused(window, cx) {
@@ -288,8 +294,8 @@ impl Page {
             }),
         ];
         Self {
-            view,
-            chords,
+            host,
+            chords: Rc::default(),
             progress: Progress { is_loading: true, ..Progress::default() },
             asked: url.into(),
             arrived: String::new(),
@@ -299,11 +305,56 @@ impl Page {
             is_muted: false,
             is_own,
             waiting: is_own.then(Vec::new),
-            _hooks: hooks,
-            _first_clicks: first_clicks,
-            _signals: signals,
+            watch: None,
+            signals,
+            downloads,
+            _received: receiving,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Listens to the view, if it is there.
+    fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.host.read(cx).view().cloned() else { return };
+        let focus = view.focus_handle(cx);
+        // A click moves GPUI's focus here, and so do the app's shortcuts; the
+        // keyboard follows only the click by itself.
+        let focus_in = cx.on_focus_in(&focus, window, |this, window, cx| {
+            this.chords.update(window, cx);
+            this.host.read(cx).with(cx, |view| {
+                if let Err(error) = view.focus() {
+                    tracing::warn!(%error, "the page did not take the keyboard");
+                }
+            });
+            cx.emit(PageEvent::HasFocus(true));
+        });
+        let place = self.host.read(cx).place().cloned();
+        let from_place =
+            place.map(|place| cx.on_focus(&place, window, |this, window, cx| window.focus(&this.focus_handle(cx), cx)));
+        let focus_out = cx.on_focus_out(&focus, window, |this, _, _, cx| {
+            this.host.read(cx).with(cx, |view| native::release_keyboard(view.raw()));
+            cx.emit(PageEvent::HasFocus(false));
+        });
+        let view = view.read(cx);
+        // Until the first frame places and shows it. In a window that nobody
+        // sees, WebKit keeps the size it has now, and pages ask for it.
+        report(view.raw().set_visible(false));
+        report(view.set_bounds(everything(window)));
+        self.watch = Some(Watch {
+            _hooks: native::Hooks::attach(view.raw(), &self.signals, &self.chords, self.downloads.clone()),
+            _first_clicks: self.is_own.then(|| FirstClicks::watch(view.raw())),
+            _focus: [Some(focus_in), Some(focus_out), from_place],
+        });
+    }
+
+    /// There is no view, and there will be none.
+    fn lack(&mut self, reason: &SharedString) {
+        self.progress.is_loading = false;
+        self.failure = Some(Failure { url: self.asked.clone(), reason: reason.to_string() });
+    }
+
+    fn with(&self, cx: &App, act: impl FnOnce(&WebView) + 'static) {
+        self.host.read(cx).with(cx, act);
     }
 
     fn on_signal(&mut self, signal: Signal, window: &mut Window, cx: &mut Context<Self>) {
@@ -348,6 +399,13 @@ impl Page {
             Signal::Modifiers(modifiers) => {
                 let event = ModifiersChangedEvent { modifiers, capslock: window.capslock() };
                 window.dispatch_event(PlatformInput::ModifiersChanged(event), cx);
+                return;
+            }
+            #[cfg(target_os = "windows")]
+            Signal::Focused
+                if self.host.read(cx).view().is_some_and(|view| !native::may_have_keyboard(view.read(cx).raw())) =>
+            {
+                tracing::debug!("a page had the keyboard only for a moment");
                 return;
             }
             Signal::Focused => return cx.emit(PageEvent::Focused),
@@ -448,7 +506,7 @@ impl Page {
     }
 
     pub fn set_muted(&mut self, is_muted: bool, cx: &mut Context<Self>) {
-        native::set_muted(self.view.read(cx).raw(), is_muted);
+        self.with(cx, move |view| native::set_muted(view.raw(), is_muted));
         self.is_muted = is_muted;
         cx.emit(PageEvent::Changed);
     }
@@ -458,7 +516,13 @@ impl Page {
             Ok(url) => {
                 self.failure = None;
                 self.asked = url.into();
-                self.view.update(cx, |view, _| view.load_url(&self.asked));
+                match self.host.read(cx).problem().cloned() {
+                    Some(reason) => self.lack(&reason),
+                    None => {
+                        let url = self.asked.clone();
+                        self.with(cx, move |view| report(view.raw().load_url(&url)));
+                    }
+                }
             }
             Err(error) => self.failure = Some(Failure { url: url.into(), reason: error.to_string() }),
         }
@@ -470,43 +534,45 @@ impl Page {
         match self.failure.take() {
             // The web view would load the page before it again.
             Some(failure) => self.load(&failure.url, cx),
-            None => report(self.view.read(cx).raw().reload()),
+            None => self.with(cx, |view| report(view.raw().reload())),
         }
     }
 
     pub fn stop(&self, cx: &App) {
-        native::stop(self.view.read(cx).raw());
+        self.with(cx, |view| native::stop(view.raw()));
     }
 
     pub fn back(&self, cx: &App) {
-        report(self.view.read(cx).raw().go_back());
+        self.with(cx, |view| report(view.raw().go_back()));
     }
 
     pub fn forward(&self, cx: &App) {
-        report(self.view.read(cx).raw().go_forward());
+        self.with(cx, |view| report(view.raw().go_forward()));
     }
 
     pub fn set_zoom(&self, factor: f64, cx: &App) {
-        report(self.view.read(cx).set_zoom(factor));
+        self.with(cx, move |view| report(view.set_zoom(factor)));
     }
 
     pub fn is_inspected(&self, cx: &App) -> bool {
-        self.view.read(cx).raw().is_devtools_open()
+        self.host.read(cx).view().is_some_and(|view| view.read(cx).raw().is_devtools_open())
     }
 
     pub fn toggle_inspector(&self, cx: &App) {
-        let view = self.view.read(cx).raw();
-        if view.is_devtools_open() { view.close_devtools() } else { view.open_devtools() }
+        self.with(cx, |view| {
+            let view = view.raw();
+            if view.is_devtools_open() { view.close_devtools() } else { view.open_devtools() }
+        });
     }
 
     /// Cookies and everything else of all pages with the same [`Store`].
     pub fn clear_store(&self, cx: &App) {
-        report(self.view.read(cx).raw().clear_all_browsing_data());
+        self.with(cx, |view| report(view.raw().clear_all_browsing_data()));
     }
 
     /// For what the frame does not draw it is hidden without this.
     pub fn set_visible(&self, visible: bool, cx: &App) {
-        report(self.view.read(cx).set_visible(visible));
+        self.with(cx, move |view| report(view.set_visible(visible)));
     }
 
     /// While something of the app's is open over the page, Escape closes it.
@@ -553,18 +619,22 @@ impl Page {
     }
 
     fn run(&self, script: &str, cx: &App) {
-        report(self.view.read(cx).raw().evaluate_script(script));
+        let script = script.to_string();
+        self.with(cx, move |view| report(view.raw().evaluate_script(&script)));
     }
 
     /// The value of a script as JSON; none when the page went away meanwhile.
     fn ask(&self, script: &str, cx: &App) -> impl Future<Output = Option<String>> + use<> {
         let (sender, answer) = oneshot::channel();
         let sender = std::sync::Mutex::new(Some(sender));
-        report(self.view.read(cx).raw().evaluate_script_with_callback(script, move |value| {
-            if let Some(sender) = sender.lock().ok().and_then(|mut sender| sender.take()) {
-                let _ = sender.send(value);
-            }
-        }));
+        let script = script.to_string();
+        self.with(cx, move |view| {
+            report(view.raw().evaluate_script_with_callback(&script, move |value| {
+                if let Some(sender) = sender.lock().ok().and_then(|mut sender| sender.take()) {
+                    let _ = sender.send(value);
+                }
+            }));
+        });
         async move { answer.await.ok() }
     }
 }
@@ -628,9 +698,13 @@ impl Render for Page {
                 .child(div().w_full().child(format!("Failed to load {url}: {reason}")))
                 .into_any_element();
         }
-        let handle = self.view.read(cx).handle();
+        let Some(view) = self.host.read(cx).view().cloned() else {
+            return page.id("page").track_focus(&self.focus_handle(cx)).into_any_element();
+        };
+        let handle = view.read(cx).handle();
         page.id("page")
-            .child(self.view.clone())
+            .when_some(self.host.read(cx).place(), |page, place| page.track_focus(place))
+            .child(view)
             .child(
                 canvas(
                     move |_, window, cx| {
@@ -707,12 +781,6 @@ fn wants_window(is_middle: bool, held: Modifiers) -> bool {
 fn is_page(url: &str) -> bool {
     let scheme = url.split(':').next().unwrap_or_default().to_ascii_lowercase();
     matches!(scheme.as_str(), "http" | "https" | "file" | "about" | "data" | "blob" | "javascript" | "view-source")
-}
-
-/// For a page of the app's that needs none of [`Page`]. It leaves nothing on
-/// the disk.
-pub fn with_own_store<T>(build: impl FnOnce(WebViewBuilder) -> T) -> T {
-    native::with_store(Store::Own, build)
 }
 
 pub fn is_web(url: &str) -> bool {

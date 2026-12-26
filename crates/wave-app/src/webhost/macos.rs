@@ -8,6 +8,7 @@ use std::ptr::{NonNull, null, null_mut};
 use std::rc::Rc;
 
 use block2::{Block, RcBlock};
+use futures::channel::oneshot;
 use gpui_kit::Modifiers;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject, Sel};
@@ -82,6 +83,21 @@ pub fn with_navigation<'a>(
         }
         is_allowed
     })
+}
+
+/// Windows needs time for it; here only debug builds come this way.
+pub fn make(
+    store: Store,
+    build: impl FnOnce(WebViewBuilder) -> wry::Result<wry::WebView> + 'static,
+) -> oneshot::Receiver<wry::Result<wry::WebView>> {
+    let (sender, built) = oneshot::channel();
+    let _ = sender.send(with_store(store, build));
+    built
+}
+
+/// Hiding a page takes the keyboard only from that page here.
+pub fn keep_keyboard(act: impl FnOnce()) {
+    act();
 }
 
 pub fn stop(view: &wry::WebView) {

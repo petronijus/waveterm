@@ -60,7 +60,7 @@ pub fn open(context: PaneContext, window: &mut Window, cx: &mut App) -> anyhow::
     };
     let site = Site::Own(PAGE, Some(resources));
     let page = Page::open(PageOptions { url: PAGE.url(), site, store: Store::Own, user_agent: None }, window, cx)?;
-    Ok(Box::new(cx.new(|cx| Program::new(context, route, page, window, cx))))
+    Ok(Box::new(cx.new(|cx| Program::new(context, route, page, cx))))
 }
 
 impl EventEmitter<PaneEvent> for Program {}
@@ -72,24 +72,14 @@ impl Focusable for Program {
 }
 
 impl Program {
-    fn new(
-        context: PaneContext,
-        route: String,
-        page: Entity<Page>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let focus = page.focus_handle(cx);
-        let subscriptions = vec![
-            cx.subscribe(&page, |this, _, event, cx| match event {
-                PageEvent::Message(message) => this.on_message(message, cx),
-                PageEvent::NewWindow(url) | PageEvent::Leaves(url) => cx.open_url(url),
-                PageEvent::Focused => cx.emit(PaneEvent::Focused),
-                PageEvent::Changed | PageEvent::Arrived(_) => {}
-            }),
-            cx.on_focus_in(&focus, window, |this, _, cx| this.set_focused(true, cx)),
-            cx.on_focus_out(&focus, window, |this, _, _, cx| this.set_focused(false, cx)),
-        ];
+    fn new(context: PaneContext, route: String, page: Entity<Page>, cx: &mut Context<Self>) -> Self {
+        let subscriptions = vec![cx.subscribe(&page, |this, _, event, cx| match event {
+            PageEvent::Message(message) => this.on_message(message, cx),
+            PageEvent::NewWindow(url) | PageEvent::Leaves(url) => cx.open_url(url),
+            PageEvent::Focused => cx.emit(PaneEvent::Focused),
+            PageEvent::HasFocus(is_focused) => this.set_focused(*is_focused, cx),
+            PageEvent::Changed | PageEvent::Arrived(_) => {}
+        })];
         let end = listen(cx, &context.client, event::ROUTE_DOWN, Some(&route), |this, _, cx| this.end(cx));
         let is_there = CommandWaitForRouteData {
             route_id: route.clone(),
@@ -111,7 +101,7 @@ impl Program {
             context,
             page,
             route,
-            is_focused: focus.contains_focused(window, cx),
+            is_focused: false,
             is_over: false,
             _address: None,
             _end: end,
