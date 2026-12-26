@@ -33,6 +33,8 @@ from common import (
 
 PLACE = f"/usr/lib/{PROGRAM}"
 DESKTOP = HERE / "linux" / f"{PROGRAM}.desktop"
+# They see to /usr/bin/waveterm, which the packages up to 0.14 left in an odd state.
+LINK, UNLINK = HERE / "linux" / "command.sh", HERE / "linux" / "uncommand.sh"
 
 # The packages with a library, in Debian and in Arch. RPM has the library's own
 # name. A library that is not here stops the packaging: its package would be
@@ -128,6 +130,7 @@ def system_package(package: Package, tree: Path, kind: str) -> Path:
         {"src": str(icon), "dst": f"/usr/share/icons/hicolor/{icon.stem}x{icon.stem}/apps/{PROGRAM}.png"}
         for icon in sorted(ICONS.glob("*.png"))
     ]
+    command = {"src": f"{PLACE}/{PROGRAM}", "dst": f"/usr/bin/{PROGRAM}", "type": "symlink"}
     description = {
         "name": PROGRAM,
         "arch": {"x64": "amd64", "arm64": "arm64"}[package.arch],
@@ -144,15 +147,21 @@ def system_package(package: Package, tree: Path, kind: str) -> Path:
         "umask": 0o022,
         "contents": [
             {"src": str(tree), "dst": PLACE, "type": "tree"},
-            {"src": f"{PLACE}/{PROGRAM}", "dst": f"/usr/bin/{PROGRAM}", "type": "symlink"},
+            *([] if kind == "pacman" else [command]),
             {"src": str(DESKTOP), "dst": f"/usr/share/applications/{PROGRAM}.desktop"},
             {"src": str(ICONS / "icon.svg"), "dst": f"/usr/share/icons/hicolor/scalable/apps/{PROGRAM}.svg"},
             *icons,
         ],
         "depends": dependencies(tree / PROGRAM)[format_],
         "recommends": RENDERERS[format_],
-        "rpm": {"group": "System/Shells", "summary": SUMMARY},
-        "archlinux": {"packager": MAINTAINER},
+        # With rpm the old package goes after everything else but this script.
+        "rpm": {"group": "System/Shells", "summary": SUMMARY, "scripts": {"posttrans": str(LINK)}},
+        "archlinux": {"packager": MAINTAINER, "scripts": {"postupgrade": str(LINK)}},
+        "scripts": {
+            "deb": {"postinstall": str(LINK)},
+            "rpm": {},
+            "archlinux": {"postinstall": str(LINK), "preremove": str(UNLINK)},
+        }[format_],
     }
     # Every JSON file is a YAML file, which is what nfpm reads.
     config = tree.parent / "nfpm.yaml"

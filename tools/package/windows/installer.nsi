@@ -5,6 +5,13 @@
 ;   /WAITFOR=<pid>   wait for this process first (the app that is updated)
 ;   /RELAUNCH        start the app at the end, also with /S
 ;   /D=<directory>   where to; the last one, without quotes
+;   --updated        from the updater of Wave 0.14, see below; asks nothing
+;   --force-run      the same as /RELAUNCH, from there too
+;
+; Until 0.14 Wave was an Electron app with an installer, a directory and a
+; program (Wave.exe) of its own. This one takes its place: it fetches this file as
+; its update, or somebody runs it, and the old app is taken off at the end.
+; Terminals, settings and history are the same for both and stay.
 ;
 ; windows.py passes VERSION, NUMBERS (four of them), SOURCE, OUTPUT, ICON, ARCH.
 
@@ -22,6 +29,10 @@ Unicode true
 !define WEBVIEW_SETUP "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 !define SYNCHRONIZE 0x00100000
 !define PATIENCE 30000
+; What electron-builder made of the app's identifier; the old app is known by it.
+!define ELECTRON "acb9179c-3638-5f0d-8173-399943676f25"
+!define ELECTRON_PROGRAM "Wave.exe"
+!define ELECTRON_UNINSTALLER "Uninstall Wave.exe"
 
 Name "${NAME}"
 OutFile "${OUTPUT}"
@@ -42,12 +53,23 @@ VIAddVersionKey "LegalCopyright" "Apache-2.0"
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PROGRAM}"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE NotForAnUpdate
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE NotForAnUpdate
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+Var IsUpdate
+Var HadDesktopShortcut
+
+Function NotForAnUpdate
+  ${If} $IsUpdate == 1
+    Abort
+  ${EndIf}
+FunctionEnd
 
 Function .onInit
   ; GPUI draws with Direct3D 11 and ConPTY came with this version.
@@ -66,25 +88,24 @@ Function .onInit
       Abort
     ${EndIf}
   !endif
+  StrCpy $IsUpdate 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "--updated" $1
+  ${IfNot} ${Errors}
+    StrCpy $IsUpdate 1
+    SetAutoClose true
+  ${EndIf}
 FunctionEnd
 
 ; A program that runs cannot be written over. Whoever is updated ends by itself;
 ; anybody else is asked to quit it.
-!macro WAIT_FOR_APP
-  ${GetParameters} $0
-  ${GetOptions} $0 "/WAITFOR=" $1
-  ${IfNot} ${Errors}
-    System::Call 'kernel32::OpenProcess(i ${SYNCHRONIZE}, i 0, i r1) p .r2'
-    ${If} $2 P<> 0
-      System::Call 'kernel32::WaitForSingleObject(p r2, i ${PATIENCE})'
-      System::Call 'kernel32::CloseHandle(p r2)'
-    ${EndIf}
-  ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\${PROGRAM}"
+!macro WAIT_FOR_FILE FILE
+  ${If} ${FileExists} "${FILE}"
     StrCpy $3 0
     ${Do}
       ClearErrors
-      FileOpen $2 "$INSTDIR\${PROGRAM}" a
+      FileOpen $2 "${FILE}" a
       ${IfNot} ${Errors}
         FileClose $2
         ${ExitDo}
@@ -104,6 +125,19 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+!macro WAIT_FOR_APP
+  ${GetParameters} $0
+  ${GetOptions} $0 "/WAITFOR=" $1
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::OpenProcess(i ${SYNCHRONIZE}, i 0, i r1) p .r2'
+    ${If} $2 P<> 0
+      System::Call 'kernel32::WaitForSingleObject(p r2, i ${PATIENCE})'
+      System::Call 'kernel32::CloseHandle(p r2)'
+    ${EndIf}
+  ${EndIf}
+  !insertmacro WAIT_FOR_FILE "$INSTDIR\${PROGRAM}"
+!macroend
+
 ; Browser panes are drawn by Microsoft's WebView2, which Windows 11 has and
 ; Windows 10 may not. $0 is empty when it is missing.
 Function FindWebView
@@ -116,6 +150,33 @@ Function FindWebView
   ${EndIf}
   ${If} $0 == "0.0.0.0"
     StrCpy $0 ""
+  ${EndIf}
+FunctionEnd
+
+; Its uninstaller has to be a copy, as it cannot delete the file it runs from.
+; It leaves the directories with data alone. When something goes wrong, both apps
+; are there, which is no reason to give up on the new one.
+Function RemoveElectronApp
+  StrCpy $HadDesktopShortcut ""
+  ReadRegStr $4 HKCU "Software\${ELECTRON}" "InstallLocation"
+  ${If} $4 == ""
+  ${OrIfNot} ${FileExists} "$4\${ELECTRON_UNINSTALLER}"
+    Return
+  ${EndIf}
+  !insertmacro WAIT_FOR_FILE "$4\${ELECTRON_PROGRAM}"
+  DetailPrint "Removing the previous version of ${NAME}"
+  ; Both apps call it the same.
+  StrCpy $HadDesktopShortcut no
+  ${If} ${FileExists} "$DESKTOP\${NAME}.lnk"
+    StrCpy $HadDesktopShortcut yes
+  ${EndIf}
+  InitPluginsDir
+  CopyFiles /SILENT "$4\${ELECTRON_UNINSTALLER}" "$PLUGINSDIR\previous.exe"
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\previous.exe" /S /currentuser _?=$4' $5
+  ${If} ${Errors}
+  ${OrIf} $5 != 0
+    DetailPrint "The previous version could not be removed, see $4"
   ${EndIf}
 FunctionEnd
 
@@ -151,10 +212,12 @@ Section "Install"
     ${EndIf}
   ${EndIf}
 
+  Call RemoveElectronApp
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${PROGRAM}"
   ; An update does not bring back a shortcut that somebody removed.
   ReadRegStr $1 HKCU "${UNINSTALL}" "DisplayVersion"
   ${If} $1 == ""
+  ${AndIf} $HadDesktopShortcut != no
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${PROGRAM}"
   ${EndIf}
 
@@ -172,10 +235,24 @@ Section "Install"
   ${GetSize} "$INSTDIR" "/S=0K" $1 $2 $3
   WriteRegDWORD HKCU "${UNINSTALL}" "EstimatedSize" $1
 
+  ; The old app wants no window and no start when it is updated while it quits.
+  StrCpy $3 0
+  ${If} $IsUpdate == 1
+  ${AndIfNot} ${Silent}
+    StrCpy $3 1
+  ${EndIf}
   ${GetParameters} $1
   ClearErrors
   ${GetOptions} $1 "/RELAUNCH" $2
   ${IfNot} ${Errors}
+    StrCpy $3 1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $1 "--force-run" $2
+  ${IfNot} ${Errors}
+    StrCpy $3 1
+  ${EndIf}
+  ${If} $3 == 1
     Exec '"$INSTDIR\${PROGRAM}"'
   ${EndIf}
 SectionEnd

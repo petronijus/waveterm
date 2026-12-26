@@ -9,6 +9,9 @@ by the key in tools/package/update.pub, which is compiled into it. The signed
 comment is the file's name with its version, so an old release cannot be passed
 off as a new one. docs/release.md tells how the key is made.
 
+A version of the channel `pj` also gets the files by which Wave 0.14 finds it
+(electron.py).
+
 Python >= 3.9, standard library only.
 """
 
@@ -18,6 +21,7 @@ import os
 import sys
 from pathlib import Path
 
+import electron
 from common import HERE, NAME, OUT, Problem, answer, run, say, version
 
 KEY = "WAVETERM_UPDATE_SECRET_KEY"
@@ -55,6 +59,8 @@ def main() -> None:
         if comment != file.name:
             raise Problem(f"the signature of {file.name} says {comment!r}")
         say(signature.name)
+    if electron.is_for(version()):
+        electron.write(version())
 
 
 if __name__ == "__main__":

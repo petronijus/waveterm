@@ -2,6 +2,9 @@
 # Starts the app inside an AppImage. The web view is the system's WebKitGTK:
 # its helper programs and sandbox belong to one build of one distribution, so a
 # copy in here would break on the others. When it is missing, say what to do.
+# The updater of Wave 0.14, an Electron app, starts the new image once and waits
+# until it has ended before the old app may quit.
+[ "$APPIMAGE_EXIT_AFTER_INSTALL" = true ] && exit 0
 here="$(dirname "$(readlink -f "$0")")"
 program="$here/usr/lib/waveterm/waveterm"
 missing="$(ldd "$program" 2>/dev/null | awk '/not found/ { print $1 }' | sort -u | tr '\n' ' ')"
