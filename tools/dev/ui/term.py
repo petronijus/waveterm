@@ -224,7 +224,9 @@ def flood(kit: Kit, app: App) -> None:
 
         return max(answer() for _ in range(times)) * 1000
 
-    app.run_in_shell("clear; seq 1 200000; echo done > ~/counted")
+    # The console of Windows paints for Git Bash about a thousand lines a second.
+    lines = 20_000 if os.name == "nt" else 200_000
+    app.run_in_shell(f"clear; seq 1 {lines}; echo done > ~/counted")
     during = slowest(100)
     wait_for("the numbers", lambda: kit.written("counted") == "done")
     app.do("wait 300")

@@ -3,6 +3,7 @@ bookmarks, errors, `wsh web`."""
 
 from __future__ import annotations
 
+import contextlib
 import http.server
 import json
 import socket
@@ -99,8 +100,16 @@ class Panes:
         self.app.do("key ctrl-shift-1")
         self.app.run_in_shell(f"wsh {arguments} > ~/answer 2>&1; mv ~/answer ~/answer-{self.asked}")
         answer = self.kit.home / f"answer-{self.asked}"
-        wait_for(f"wsh {arguments}", answer.exists)
-        return answer.read_text().strip()
+        texts: list[str] = []
+
+        def is_read() -> bool:
+            # On Windows nobody can read it while it gets its name.
+            with contextlib.suppress(FileNotFoundError, PermissionError):
+                texts.append(answer.read_text())
+            return bool(texts)
+
+        wait_for(f"wsh {arguments}", is_read)
+        return texts[0].strip()
 
     def blocks(self, view: str) -> list[str]:
         rows = [row.split() for row in self.wsh("blocks list").splitlines()[1:]]
