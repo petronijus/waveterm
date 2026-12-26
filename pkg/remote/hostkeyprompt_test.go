@@ -41,10 +41,12 @@ func askAboutHostKey(t *testing.T, ctx context.Context, provider *fakeInputProvi
 	if err != nil {
 		t.Fatal(err)
 	}
-	callback, _, err := createHostKeyCallback(ctx, &wconfig.ConnKeywords{
-		SshUserKnownHostsFile:   []string{knownHostsFile},
-		SshGlobalKnownHostsFile: []string{},
-	})
+	keywords := &wconfig.ConnKeywords{SshUserKnownHostsFile: []string{knownHostsFile}}
+	if os.Geteuid() == 0 {
+		// root, as in a container, goes only by the files of the system
+		keywords = &wconfig.ConnKeywords{SshGlobalKnownHostsFile: []string{knownHostsFile}}
+	}
+	callback, _, err := createHostKeyCallback(ctx, keywords)
 	if err != nil {
 		t.Fatal(err)
 	}
