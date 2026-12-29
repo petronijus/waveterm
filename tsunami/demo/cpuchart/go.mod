@@ -1,6 +1,6 @@
 module tsunami/app/cpuchart
 
-go 1.26.8
+go 1.26.12
 
 require (
 	github.com/shirou/gopsutil/v4 v4.25.8
@@ -17,7 +17,7 @@ require (
 	github.com/tklauser/go-sysconf v0.3.15 // indirect
 	github.com/tklauser/numcpus v0.10.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	golang.org/x/sys v0.35.0 // indirect
+	golang.org/x/sys v0.44.0 // indirect
 )
 
 replace github.com/wavetermdev/waveterm/tsunami => /Users/mike/work/waveterm/tsunami
