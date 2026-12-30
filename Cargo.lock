@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "blackbox"
-version = "1.0.0-pj.36"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -11199,7 +11199,7 @@ dependencies = [
 
 [[package]]
 name = "wave-app"
-version = "1.0.0-pj.36"
+version = "1.0.1"
 dependencies = [
  "aes",
  "anyhow",
@@ -11278,7 +11278,7 @@ dependencies = [
 
 [[package]]
 name = "wave-backend"
-version = "1.0.0-pj.36"
+version = "1.0.1"
 dependencies = [
  "base64 0.23.1",
  "parking_lot",
@@ -11296,7 +11296,7 @@ dependencies = [
 
 [[package]]
 name = "wave-term"
-version = "1.0.0-pj.36"
+version = "1.0.1"
 dependencies = [
  "base64 0.23.1",
  "image",
