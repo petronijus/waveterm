@@ -1,0 +1,1 @@
+import{e as t}from"./chunk-FLX67ZBG.js";t();t();var l="useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";var i=(e=21)=>{let r="",n=crypto.getRandomValues(new Uint8Array(e|=0));for(;e--;)r+=l[n[e]&63];return r};export{i as a};
