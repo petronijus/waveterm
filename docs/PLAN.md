@@ -131,9 +131,11 @@ Wave needs 25 s more until its terminal has handled the output.
 - [x] On Windows the installer replaces the Electron app instead of standing beside it
 - [x] `docs/parity/` read again: rows that compare two installed apps
 - [x] Released as `1.0.0-pj.36`, 2026-12-26, for macOS, Linux and Windows
-- [ ] `1.0.0-pj.36` updates itself to the first real `1.0.1` on all three systems. So far proven with a stand-in on Windows and debug builds on macOS and Linux; `1.0.0-pj.35.2` found the published `1.0.0-pj.36` on macOS
+- [x] `1.0.0-pj.36` updates itself to the first real `1.0.1` on all three systems, with the data and a secret kept: macOS (Apple silicon), Windows 11, and on Linux the AppImage and the `.tar.gz`
+- [x] Released as `1.0.1`, 2026-12-31, for macOS, Linux and Windows
 - [ ] On a Mac without Metal, which only a virtual machine is, the app runs but no window opens, and only the log says why
 - [ ] Started in the few seconds in which the Windows installer still writes, the new app may not find `wavesrv` yet
+- [ ] When something holds `waveterm.exe` while the Windows installer writes, it gives up half way: `wsh` is new, the app old. Seen on 2026-12-31, when a test asked the program for its version every second. The next quit finished the update; the installer has to write the program first, or wait for it again
 - [x] waveterm-next archived
 
 ## Ideas
