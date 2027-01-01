@@ -63,6 +63,7 @@ machines in it.
 | `just gen` | write the schemas, the Go client and the Rust side of the RPC again after Go types changed |
 | `just build-backend` | `wavesrv` and `wsh` in `dist`; the recipes that need them do it themselves |
 | `just ci` | full gate: `just check`, the generated files, `just test-backend`, `just test-ui`, the optimised build |
+| `just docs-review` | the docs agent corrects the docs for everything changed since its last review; before a commit that will be pushed (the pre-push hook refuses without it) |
 | `just package` | installers for this system in `target/package/` (`docs/release.md`) <!-- docs-check: ignore --> |
 | `just build-pages` | bundle `tools/web` into `assets/web` after a change there |
 | `just fmt` | format everything (`tools/dev/format.sh`) |
@@ -111,7 +112,7 @@ schema/             schemas of the configuration, by `just gen`; the app has the
 tsunami/            widgets written in Go: library, builder, React runtime
 tools/backend/      builds the Go part into dist/, and generates
 tools/package/      installers for the three systems, and their signatures
-tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
+tools/dev/          formatter, docs check, docs review, commit-msg check, doctor, UI check
 ```
 
 ## The Go part

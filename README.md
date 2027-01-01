@@ -131,7 +131,7 @@ tsunami/            widgets written in Go
 tools/backend/      builds the Go part, and what is generated from it
 tools/package/      installers for the three systems
 assets/icon/        the icon and its sizes
-tools/dev/          formatter, docs check, commit-msg check, doctor, UI check
+tools/dev/          formatter, docs check, docs review, commit-msg check, doctor, UI check
 docs/               plan, development, releases, parity with Wave
 ```
 

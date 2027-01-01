@@ -54,6 +54,10 @@ check-windows:
 lint-docs:
     tools/dev/docs-check.py
 
+# The docs agent goes through every change since its last review (the pre-push hook asks for it)
+docs-review:
+    tools/dev/docs-review.py run
+
 # Unit tests, and the terminal against real programs on a real PTY
 test:
     cargo test --locked --workspace --features driver

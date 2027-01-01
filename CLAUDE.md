@@ -28,7 +28,16 @@ native views and are missing from those screenshots.
 | `test-runner` | haiku / low | after code changes and before calling work done; read-only verdict |
 | `test-writer` | sonnet / high | when test-runner reports red, and to write tests; pass `model: "opus"` for a racy or flaky failure |
 | `responsiveness-reviewer` | session / high | before committing a change under `crates/` |
-| `docs-writer` | sonnet / medium | after a change to behaviour, commands, the toolchain or the status |
+| `docs-writer` | sonnet / medium | never by hand for a finished change: `just docs-review` runs it and records the review |
+
+## Docs
+
+When a change is finished and about to be committed for a push, run
+`just docs-review` in the background (minutes; it edits Markdown files only).
+Read what it changed, settle its `TO DO` lines yourself (it cannot write under
+`.claude/`), and commit all of it with `.claude/docs-reviewed`. The pre-push
+hook refuses the push otherwise, from any session or directory; it lets through
+only an autosync and a machine without `claude`.
 
 ## Committing
 

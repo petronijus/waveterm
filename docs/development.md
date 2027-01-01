@@ -84,7 +84,8 @@ just setup
 | `just test-backend` | `wave-backend` against the real `wavesrv`: typing, output in order, a restart. Builds it first, unless `WAVESRV` names one | part of `just ci` |
 | `just test-ui` | `tools/dev/ui-check.py`: the real app, driven in the background, with a home directory of its own | part of `just ci` |
 | `just check-windows` | clippy on the Windows code from macOS or Linux, with zig as its C compiler (`rustup target add x86_64-pc-windows-gnu`) | by hand, after changes behind `cfg` or to dependencies |
-| `just ci` | all of the above but `just check-windows`, and the optimised build | before a commit that is meant to be pushed |
+| `just docs-review` | the docs-writer agent (`claude -p`, Markdown files only) on everything changed since its last review, then the docs check; the reviewed state goes to `.claude/docs-reviewed` | before a commit that is meant to be pushed; the pre-push hook refuses without it |
+| `just ci` | `just check`, `just gen --check`, `just test-backend`, `just test-ui` and the optimised build; neither the docs review nor `just check-windows` | before a commit that is meant to be pushed |
 
 What the tests cover: PTY to screen and back (typing, Ctrl, Alt, resize,
 colours, wide characters, selection, history, titles, clipboard requests,
@@ -172,7 +173,7 @@ key is a random one for each run, so that no dialog of the keychain appears.
 |---|---|
 | pre-commit | formats staged files and re-stages them; gitleaks scans the staged diff; the docs check |
 | commit-msg | Conventional Commits, subject ≤ 72 characters |
-| pre-push | `just check` |
+| pre-push | the docs review covers the pushed commit (`tools/dev/docs-review.py`; an autosync and a machine without `claude` pass with a note), then `just check` |
 
 Personal overrides go into `lefthook-local.yml` (gitignored).
 
@@ -198,4 +199,5 @@ Personal overrides go into `lefthook-local.yml` (gitignored).
 | The first letter typed in Git Bash is missing, on Windows | Cygwin's: the first new size of its console eats the next key, in 12 of 30 shells that were asked without Wave. PowerShell and `cmd` lose nothing. `run_in_shell` in `tools/dev/ui/kit.py` types a space first |
 | A build crawls, and the disk works more than the processor | too little memory: one `rustc` for the app takes more than a gigabyte. `CARGO_BUILD_JOBS=2` and `GOMAXPROCS=3` in the environment |
 | The first build takes ten minutes and more | dependencies are optimised in debug builds too (`opt-level = 2`), so that the app is usable; it happens once |
+| The push is refused: "has not reviewed" | `just docs-review`, commit its changes and `.claude/docs-reviewed`, push again. Only when Claude cannot run: `tools/dev/docs-review.py by-hand "<reason>"` |
 | `docs-check` names a path or recipe that is right in context | write the reference so it cannot be misread, or put `<!-- docs-check: ignore -->` on that line |
