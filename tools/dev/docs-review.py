@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime
-import fcntl
 import fnmatch
 import hashlib
 import json
@@ -359,11 +358,19 @@ def documents() -> dict[str, str]:
 
 @contextlib.contextmanager
 def only_one():
+    """One review at a time; the system frees the lock when the process ends."""
     path = Path(git("rev-parse", "--absolute-git-dir").strip(), "docs-review.lock")
     with path.open("w") as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if sys.platform == "win32":
+                import msvcrt
+
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
             raise Failure("another docs review runs in this repo") from None
         yield
 
@@ -392,7 +399,8 @@ def command_run() -> int:
             flush=True,
         )
         note = " (cut: read the other files in the repo)" if was_cut else ""
-        started, before, again = time.monotonic(), documents(), ""
+        started, before = time.monotonic(), documents()
+        again = findings = ""
         for _ in range(2):
             prompt = PROMPT.format(folder=folder, since=since, cut=note, again=again)
             verdict = run_agent(folder, prompt)
@@ -465,7 +473,7 @@ def command_pre_push(lines: list[str]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("run", "status", "pre-push"):
         commands.add_parser(name).add_argument("rest", nargs="*")
